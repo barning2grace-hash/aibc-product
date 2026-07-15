@@ -1,0 +1,5 @@
+Open Codex in the empty aibc-product repository, copy in the product directory from this kit, then paste the full contents of:
+
+prompts/01_BOOTSTRAP_PRODUCT.md
+
+Run in Plan mode first. Keep sandboxing and approval controls enabled. Do not grant access to the Reference Lab repository.

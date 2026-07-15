@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/aibc/schemas/barcode.decode.input.v1.json",
+  "title": "AIBC barcode.decode input v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "file_uri"
+            },
+            "uri": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": [
+            "kind",
+            "uri"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "resource_uri"
+            },
+            "uri": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": [
+            "kind",
+            "uri"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "artifact_id"
+            },
+            "artifact_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          },
+          "required": [
+            "kind",
+            "artifact_id"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "base64"
+            },
+            "mime_type": {
+              "enum": [
+                "image/png",
+                "image/jpeg",
+                "image/webp",
+                "application/x-aibc-gray8"
+              ]
+            },
+            "data": {
+              "type": "string",
+              "maxLength": 5592408
+            }
+          },
+          "required": [
+            "kind",
+            "mime_type",
+            "data"
+          ]
+        }
+      ]
+    },
+    "symbologies": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]{1,64}$"
+      }
+    },
+    "profile": {
+      "enum": [
+        "fast",
+        "balanced",
+        "robust",
+        "forensic"
+      ]
+    },
+    "max_symbols": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 256
+    },
+    "deadline_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120000
+    },
+    "trace": {
+      "enum": [
+        "none",
+        "summary",
+        "detailed"
+      ]
+    }
+  },
+  "required": [
+    "source"
+  ]
+}
