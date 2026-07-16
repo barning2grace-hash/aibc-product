@@ -349,11 +349,43 @@ directory remains excluded from review and commit scope.
 - Rollback is a normal revert of the future M1 implementation commit. The M0 checkpoint
   `19cb056` remains a clean buildable recovery point.
 
+## Remaining implementation slices
+
+### M1.3a: public image-option integration
+
+This is the next implementation slice. Its scope is limited to:
+
+- add the frozen Region and orientation declarations to the public C header while keeping
+  `AIBC_ABI_VERSION` unchanged and `AIBC_V1_SCAN_OPTIONS_MIN_SIZE` frozen at the 16-byte M0 prefix;
+- append the frozen ScanOptions fields and implement complete-field, nested-`struct_size` parsing
+  without reading partial or absent fields;
+- connect the already tested `NormalizedImage` and one 1 MiB `BoundedWorkspace` to each synchronous
+  decode call;
+- add the orientation-metadata capability bit, update the owned Mock plugin, and skip incompatible
+  plugins deterministically for non-zero orientation;
+- extend the C++17 wrapper and per-platform current-header ABI facts without changing or weakening
+  any frozen M0 baseline or compatibility direction;
+- retain exactly 18 SDK exports and the sole plugin export `aibc_plugin_query`.
+
+M1.3a explicitly excludes trace structures, trace result ownership, new exported functions, CLI,
+Worker 1.1, MCP 1.1, fixture changes, image-file decoding, new dependencies, and barcode algorithms.
+It completes only after all six locally available native matrices, M0 compatibility tests, export
+audits, Worker/MCP regressions, and ASan+UBSan remain green. Its implementation must be committed as
+an independent checkpoint before M1.3b starts.
+
+### M1.3b: trace ownership and export extension
+
+M1.3b begins only after the M1.3a checkpoint is reviewed. It adds the bounded numeric basic-trace
+model, ResultSet-owned trace storage/accessors, C++17 wrapper access, and the corresponding exact
+PE/ELF export-control update from 18 to 20 SDK symbols. It does not include CLI, Worker, or MCP
+protocol propagation; those remain later milestones.
+
 ## Milestones
 
 - [x] M1 contract and frozen M0 ABI/plugin compatibility tests; repository remains M0-buildable.
 - [x] Checked plane/ROI/orientation normalization and call-local workspace with unit tests.
-- [ ] Additive C ABI, C++ wrapper, Mock/plugin routing, trace ownership, and exact export controls.
+- [ ] M1.3a additive public image options, C++ wrapper, Mock/plugin routing, and M0 compatibility.
+- [ ] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
 - [ ] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
 - [ ] MCP input/output propagation, fake-worker integration, and security/root regression tests.
 - [ ] Full native/MCP/sanitizer/fuzz/policy validation, independent reviews, diff audit, and Outcome.
@@ -510,7 +542,7 @@ The optional coverage-guided libFuzzer binary was not built or run because Linux
 installed locally; the shared harness compiled with MinGW and ran in all six CTest matrices,
 including ASan+UBSan. Remote GitHub Actions were not run because no push was authorized.
 
-The implementation remains an uncommitted review checkpoint. The next safe task is a separately
-reviewed public-ABI integration slice for complete-field ScanOptions parsing, Region/orientation
-constants, plugin capability routing, and M0 compatibility updates. Trace, CLI, Worker 1.1, MCP
-1.1, image-file decoding, and barcode algorithms remain outside that next slice.
+The M1.2 implementation was committed locally as `253b89c` with message
+`feat: add internal image foundations`; it was not pushed, tagged, published, or released. The next
+safe task is M1.3a as bounded above. M1.3b trace work, CLI, Worker 1.1, MCP 1.1, image-file decoding,
+and barcode algorithms remain outside that next slice.
