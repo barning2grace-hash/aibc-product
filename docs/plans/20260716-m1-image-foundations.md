@@ -176,7 +176,7 @@ and never an unbounded response.
 
 ## File-level plan
 
-### Active M1.1 scope: frozen M0 compatibility baseline
+### Completed M1.1 scope: frozen M0 compatibility baseline
 
 This implementation slice is limited to `M1-001` and the first milestone. It does not implement
 ROI, orientation, strengthened Gray8 span behavior, workspace, trace, Worker/MCP 1.1, image-file
@@ -220,6 +220,27 @@ decoding, or barcode algorithms. Production sources and current public headers r
 - Status after refresh: 627 nodes, 1,498 edges, up to date. `.codegraph/` remains local and must not
   be staged or committed.
 
+### Active M1.2 contract gate
+
+This contract-only slice freezes `M1-002` through `M1-005` before production changes:
+
+- `docs/M1_IMAGE_FOUNDATIONS_CONTRACT.md`: define exact future ABI field order and offsets,
+  nested `struct_size` rules, stored Gray8 span, zero-copy ROI normalization, orientation routing,
+  bounded call-local workspace behavior, status mapping, and required tests.
+- The next implementation slice is deliberately narrower: internal checked arithmetic,
+  NormalizedImage/ROI normalization, BoundedWorkspace, and direct unit/fuzz-smoke tests only.
+- The next slice must not yet change public headers, exports, plugin capabilities or dispatch, Mock,
+  CLI, Worker, MCP, schemas, fixture format, product version, or dependencies.
+- The second implementation milestone remains unchecked until those internal components and tests
+  pass; completing this design gate is not an implementation claim.
+
+CodeGraph was refreshed at checkpoint `883a1cd4d292fb55032167d28ea20b24db30607a` with
+`codegraph index .`: 52 files, 825 nodes, and 1,770 edges. The refreshed database SHA-256 is
+`835c684bc568d26f01db39ac4d5a763fc7ce5cbad6f0f0fc3b8e0350b2a6816f`. The local `.codegraph/`
+directory remains excluded from review and commit scope.
+
+### Full M1 implementation map
+
 - `include/aibc/aibc.h`: append Region/trace types and ScanOptions fields; add two trace accessors
   while preserving every M0 offset and minimum-size constant.
 - `include/aibc/aibc.hpp`: add value helpers for region/orientation/trace and borrowed trace access
@@ -241,15 +262,16 @@ decoding, or barcode algorithms. Production sources and current public headers r
   send Worker 1.1, and reject malformed/oversized/mismatched trace responses.
 - `exports/aibc.allow`, `exports/aibc.def`, `exports/aibc.map`: add exactly the two trace functions;
   keep the three files synchronized.
-- `tests/abi/baseline/m0/include/aibc/*`: check in the owned M0 public/plugin header snapshot solely
+- `tests/abi/baselines/m0/include/aibc/*`: check in the owned M0 public/plugin header snapshot solely
   for compatibility builds.
 - `tests/abi/*`, `tests/unit/*`, `tests/integration/*`, `tests/negative/*`: add ABI layout,
   M0-client/M0-plugin compatibility, ROI/orientation, workspace, ownership, protocol, and trace
   tests.
 - `fuzz/fuzz_gray8_fixture.cpp`, new option/region fuzz target, and corpora: cover extension sizes,
   region arithmetic, orientations, and trace selection.
-- `CMakeLists.txt`, `tests/CMakeLists.txt`, CI workflows, `docs/M0_CONTRACTS.md`, a new M1 contract
-  document, README, and dependency notices: wire targets and document the additive contract.
+- `CMakeLists.txt`, `tests/CMakeLists.txt`, CI workflows, `docs/M0_CONTRACTS.md`,
+  `docs/M1_IMAGE_FOUNDATIONS_CONTRACT.md`, README, and dependency notices: wire targets and
+  document the additive contract.
 
 ## Tests and evidence
 
@@ -406,10 +428,28 @@ GCC sanitizer run supplies the locally available ASan+UBSan evidence.
 
 ### Deviations, remaining risks, and next boundary
 
-This slice intentionally stops after M1.1. ROI, orientation, strengthened Gray8 span behavior,
-workspace, trace, Worker/MCP 1.1, image decoding, and barcode algorithms remain unimplemented.
-No new production dependency was added. The local `.codegraph/` index remains untracked and is not
-part of the implementation. The rest of this M1 plan, beginning with M1.2, remains pending and must
-receive separate authorization. The suggested review checkpoint message is
-`test: freeze M0 ABI compatibility baseline`; no commit, tag, push, publication, or release was
-performed.
+The implementation slice intentionally stopped after M1.1. ROI, orientation, strengthened Gray8
+span behavior, workspace, trace, Worker/MCP 1.1, image decoding, and barcode algorithms remained
+unimplemented. No new production dependency was added. The M1.1 checkpoint was committed locally
+as `883a1cd4d292fb55032167d28ea20b24db30607a` with message
+`test: freeze M0 ABI compatibility baseline`; it was not pushed, tagged, published, or released.
+
+### M1.2 contract gate completed on 2026-07-16
+
+The design and test contract for `M1-002` through `M1-005` is frozen in
+`docs/M1_IMAGE_FOUNDATIONS_CONTRACT.md`. It resolves the previously ambiguous points before code:
+
+- normalized ROI `data_size` is exactly the checked ROI span, never the source-buffer remainder;
+- inline Region is the terminal ScanOptions ABI-v1 field, and the outer size must cover the nested
+  claimed size before any present Region is accepted;
+- ROI uses stored half-open coordinates before orientation, and normalization preserves stored
+  width, height, stride, and orientation metadata without rotating or reading pixels;
+- non-zero orientation routing is capability-gated, while unsupported plugins are skipped and an
+  empty route remains owned `NO_SYMBOL`;
+- the workspace is a non-stack, 1 MiB, per-call checked bump arena with deterministic exhaustion,
+  alignment, mark/rewind, reset, ownership, and concurrency rules.
+
+This gate changed documentation only. No public header, production source, export, plugin, app,
+Worker, MCP, schema, dependency, fixture, or product-version change is part of it. The second M1
+milestone remains pending. The next safe implementation task is the internal-only slice described
+above; it requires separate review before public ABI integration.
