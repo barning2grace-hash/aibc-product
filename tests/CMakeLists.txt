@@ -22,6 +22,119 @@ set_tests_properties(abi_cpp_wrapper PROPERTIES
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
 )
 
+set(AIBC_M0_BASELINE_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/abi/baselines/m0/include")
+
+add_executable(aibc_m0_c_client abi/m0_c_client.c)
+set_target_properties(aibc_m0_c_client PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO
+)
+target_include_directories(aibc_m0_c_client PRIVATE "${AIBC_M0_BASELINE_INCLUDE}")
+add_dependencies(aibc_m0_c_client aibc)
+target_link_libraries(aibc_m0_c_client PRIVATE "$<TARGET_LINKER_FILE:aibc>")
+aibc_apply_warnings(aibc_m0_c_client)
+aibc_apply_sanitizers(aibc_m0_c_client)
+add_test(NAME abi_m0_c_client_current_sdk
+    COMMAND aibc_m0_c_client "$<TARGET_FILE:aibc_mock_decoder>"
+)
+set_tests_properties(abi_m0_c_client_current_sdk PROPERTIES
+    LABELS "abi;compatibility"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+add_executable(aibc_m0_cpp_client abi/m0_cpp_client.cpp)
+set_target_properties(aibc_m0_cpp_client PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_include_directories(aibc_m0_cpp_client PRIVATE "${AIBC_M0_BASELINE_INCLUDE}")
+add_dependencies(aibc_m0_cpp_client aibc)
+target_link_libraries(aibc_m0_cpp_client PRIVATE "$<TARGET_LINKER_FILE:aibc>")
+aibc_apply_warnings(aibc_m0_cpp_client)
+aibc_apply_sanitizers(aibc_m0_cpp_client)
+add_test(NAME abi_m0_cpp_client_current_sdk
+    COMMAND aibc_m0_cpp_client "$<TARGET_FILE:aibc_mock_decoder>"
+)
+set_tests_properties(abi_m0_cpp_client_current_sdk PROPERTIES
+    LABELS "abi;compatibility"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+add_library(aibc_m0_compat_plugin MODULE abi/m0_plugin.cpp)
+set_target_properties(aibc_m0_compat_plugin PROPERTIES
+    PREFIX ""
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_include_directories(aibc_m0_compat_plugin PRIVATE "${AIBC_M0_BASELINE_INCLUDE}")
+aibc_apply_warnings(aibc_m0_compat_plugin)
+aibc_apply_sanitizers(aibc_m0_compat_plugin)
+aibc_apply_hidden_visibility(aibc_m0_compat_plugin)
+
+add_executable(aibc_current_host_m0_plugin abi/current_host_m0_plugin.cpp)
+set_target_properties(aibc_current_host_m0_plugin PROPERTIES
+    CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_link_libraries(aibc_current_host_m0_plugin PRIVATE aibc ${CMAKE_DL_LIBS})
+aibc_apply_warnings(aibc_current_host_m0_plugin)
+aibc_apply_sanitizers(aibc_current_host_m0_plugin)
+add_test(NAME abi_current_host_m0_plugin
+    COMMAND aibc_current_host_m0_plugin "$<TARGET_FILE:aibc_m0_compat_plugin>"
+)
+set_tests_properties(abi_current_host_m0_plugin PROPERTIES
+    LABELS "abi;compatibility;integration"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+add_executable(aibc_m0_host_current_plugin abi/m0_host_current_plugin.cpp)
+set_target_properties(aibc_m0_host_current_plugin PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_include_directories(aibc_m0_host_current_plugin PRIVATE "${AIBC_M0_BASELINE_INCLUDE}")
+target_link_libraries(aibc_m0_host_current_plugin PRIVATE ${CMAKE_DL_LIBS})
+aibc_apply_warnings(aibc_m0_host_current_plugin)
+aibc_apply_sanitizers(aibc_m0_host_current_plugin)
+add_test(NAME abi_m0_host_current_plugin
+    COMMAND aibc_m0_host_current_plugin "$<TARGET_FILE:aibc_mock_decoder>"
+)
+set_tests_properties(abi_m0_host_current_plugin PROPERTIES
+    LABELS "abi;compatibility;integration"
+)
+
+add_executable(aibc_m0_abi_probe abi/m0_abi_probe.cpp)
+set_target_properties(aibc_m0_abi_probe PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_include_directories(aibc_m0_abi_probe PRIVATE "${AIBC_M0_BASELINE_INCLUDE}")
+aibc_apply_warnings(aibc_m0_abi_probe)
+aibc_apply_sanitizers(aibc_m0_abi_probe)
+
+if(MSVC)
+    set(AIBC_M0_ABI_PROFILE "windows-msvc")
+elseif(MINGW)
+    set(AIBC_M0_ABI_PROFILE "windows-mingw")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(AIBC_M0_ABI_PROFILE "linux")
+else()
+    set(AIBC_M0_ABI_PROFILE "")
+endif()
+if(AIBC_M0_ABI_PROFILE)
+    add_test(NAME abi_m0_manifest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/abi/test_m0_abi_manifest.py"
+                --probe "$<TARGET_FILE:aibc_m0_abi_probe>"
+                --manifest "${CMAKE_CURRENT_SOURCE_DIR}/abi/m0_abi_manifest.json"
+                --profile "${AIBC_M0_ABI_PROFILE}"
+                --baseline-root "${AIBC_M0_BASELINE_INCLUDE}"
+                --sdk-allow "${CMAKE_SOURCE_DIR}/exports/aibc.allow"
+                --plugin-allow "${CMAKE_SOURCE_DIR}/exports/aibc_mock_decoder.allow"
+    )
+    set_tests_properties(abi_m0_manifest PROPERTIES LABELS "abi;compatibility")
+endif()
+
+add_test(NAME abi_exports_m0_plugin
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_exports.py"
+            --library "$<TARGET_FILE:aibc_m0_compat_plugin>"
+            --allow "${CMAKE_SOURCE_DIR}/exports/aibc_mock_decoder.allow"
+)
+set_tests_properties(abi_exports_m0_plugin PROPERTIES LABELS "abi;compatibility")
+
 add_executable(aibc_input_validation unit/test_input_validation.cpp)
 target_link_libraries(aibc_input_validation PRIVATE aibc)
 target_compile_features(aibc_input_validation PRIVATE cxx_std_20)

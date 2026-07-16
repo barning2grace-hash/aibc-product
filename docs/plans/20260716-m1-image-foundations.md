@@ -176,6 +176,50 @@ and never an unbounded response.
 
 ## File-level plan
 
+### Active M1.1 scope: frozen M0 compatibility baseline
+
+This implementation slice is limited to `M1-001` and the first milestone. It does not implement
+ROI, orientation, strengthened Gray8 span behavior, workspace, trace, Worker/MCP 1.1, image-file
+decoding, or barcode algorithms. Production sources and current public headers remain unchanged.
+
+- `tests/abi/baselines/m0/include/aibc/{aibc.h,aibc.hpp,aibc_plugin.h,aibc_version.h}`:
+  extract the four owned public headers byte-for-byte from commit
+  `19cb05625059d25d66cedc210f8b789cb27e4bdc`; never reformat or modernize them.
+- `tests/abi/m0_c_client.c`: compile as C11 against only the frozen headers, link the current SDK,
+  load the current Mock plugin, decode Gray8 to `NO_SYMBOL`, and release every handle.
+- `tests/abi/m0_cpp_client.cpp`: compile as C++17 against only the frozen wrapper/header, assert
+  its no-throw move-only ownership contract, and run it against the current SDK and Mock plugin.
+- `tests/abi/m0_plugin.cpp`: build a deterministic no-symbol plugin solely against the frozen M0
+  plugin header and expose only `aibc_plugin_query`.
+- `tests/abi/current_host_m0_plugin.cpp`: use the current public SDK/Host path to validate M0 plugin
+  negotiation, capabilities, create/configure/self-test/decode/destroy lifecycle, and no-symbol
+  ownership.
+- `tests/abi/m0_host_current_plugin.cpp`: build a C++17 M0 Host against only the frozen plugin
+  header, load the current Mock plugin, copy no more than its known M0 table prefix, and ignore any
+  appended tail.
+- `tests/abi/m0_abi_probe.cpp`, `tests/abi/m0_abi_manifest.json`, and
+  `tests/abi/test_m0_abi_manifest.py`: freeze header hashes, 18 SDK exports, the single plugin
+  export, constants, calling convention, and per-toolchain structure sizes/alignments/offsets.
+  MSVC, MinGW, and Linux facts remain separate profiles even when individual values coincide.
+- `tests/CMakeLists.txt`: add test-only targets and CTest registrations; no production target,
+  dependency, export control, or install surface changes.
+- This plan: record progress, exact validation commands/results, deviations, and remaining risks.
+
+### CodeGraph pre-change audit
+
+- Tool: CodeGraph `1.4.1`.
+- Command: `codegraph index .`, run with working directory
+  `D:\work\aibc_codex_bootstrap\product`.
+- Indexed commit: `4df9d53af2b9b8c1c8220597a61a6983fb194389`.
+- Include scope: `.` resolving only to the aibc-product Git root; 41 code files were indexed.
+- Excluded by repository ignore/local index rules: `.git/**`, `.codegraph/**`, `build/**`,
+  `services/aibc-mcp/node_modules/**`, and `services/aibc-mcp/dist/**`. Parent and sibling paths,
+  including `../reference-lab/**`, are structurally outside the indexed root and were not read.
+- Pre-change graph database SHA-256:
+  `b8eb364946a1c46b324139c1c72a82a5a0df48b65dcc6627bdac1fdd6130607a`.
+- Status after refresh: 627 nodes, 1,498 edges, up to date. `.codegraph/` remains local and must not
+  be staged or committed.
+
 - `include/aibc/aibc.h`: append Region/trace types and ScanOptions fields; add two trace accessors
   while preserving every M0 offset and minimum-size constant.
 - `include/aibc/aibc.hpp`: add value helpers for region/orientation/trace and borrowed trace access
@@ -278,14 +322,14 @@ and never an unbounded response.
   revision-specific schemas are checked in, and MCP negotiates only the bundled 1.1 Worker.
 - New exports can drift between PE and ELF controls. Mitigation: edit allowlist/`.def`/version script
   together and retain exact binary audits in every native job.
-- The current CodeGraph index was generated before M0 implementation and may be stale. Before M1
-  code changes, verify or refresh it under user control; always confirm changes against real source.
+- CodeGraph can become stale. It was refreshed before M1.1 code changes; future slices must verify
+  or refresh it again and must always confirm graph results against real source.
 - Rollback is a normal revert of the future M1 implementation commit. The M0 checkpoint
   `19cb056` remains a clean buildable recovery point.
 
 ## Milestones
 
-- [ ] M1 contract and frozen M0 ABI/plugin compatibility tests; repository remains M0-buildable.
+- [x] M1 contract and frozen M0 ABI/plugin compatibility tests; repository remains M0-buildable.
 - [ ] Checked plane/ROI/orientation normalization and call-local workspace with unit tests.
 - [ ] Additive C ABI, C++ wrapper, Mock/plugin routing, trace ownership, and exact export controls.
 - [ ] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
@@ -294,5 +338,78 @@ and never an unbounded response.
 
 ## Outcome
 
-Pending implementation and validation. Record exact commands, pass/fail/not-run results, deviations,
-remaining risks, export counts, ABI compatibility evidence, and follow-up requirement IDs here.
+### M1.1 completed on 2026-07-16
+
+`M1-001` and the first milestone are complete. The four public headers were extracted byte-for-byte
+from `19cb05625059d25d66cedc210f8b789cb27e4bdc` into the frozen baseline. `git ls-tree` and
+`git hash-object` agree on all four source/baseline blob IDs: `c8909730` (`aibc.h`), `99e26660`
+(`aibc.hpp`), `a5a1776` (`aibc_plugin.h`), and `c8b996c8` (`aibc_version.h`). The manifest also
+checks their SHA-256 values on every supported test platform.
+
+The M0 C11 client and M0 C++17 wrapper client link to the current SDK and both receive an owned,
+empty ResultSet with `NO_SYMBOL`. The current Host loads the frozen-header M0 plugin and verifies
+ABI negotiation, capability data, create/configure/self-test/decode/destroy lifecycle, and
+no-symbol ownership. The frozen-header M0 Host loads the current Mock plugin, copies at most the M0
+function-table size, and validates all M0 callbacks while ignoring any future tail. No production
+source, current public header, export control, application, Worker, MCP source, or dependency was
+changed; `git diff --exit-code HEAD -- CMakeLists.txt include src plugins apps services exports`
+passes, as does
+`git diff --exit-code 19cb05625059d25d66cedc210f8b789cb27e4bdc -- include/aibc`.
+
+The cross-platform manifest freezes the exact 18 SDK exports, sole plugin export, status/pixel/
+thread-model values, version and ABI constants, minimum structure sizes, calling convention, and
+all public/plugin `sizeof`, `alignof`, and `offsetof` facts. MSVC and MinGW are recorded separately
+as LLP64/cdecl profiles and Linux as an LP64/C-default profile. Their current structure layouts
+happen to coincide, but validation selects only the active platform profile and never compares one
+platform's sizes with another.
+
+### Validation evidence
+
+Final incremental builds and complete CTest suites used these commands:
+
+```text
+call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 && cmake --build build\msvc-debug --parallel
+call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 && cmake --build build\msvc-release --parallel
+cmake --build build/mingw-debug --parallel
+cmake --build build/mingw-release --parallel
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-release --parallel
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-sanitized --parallel
+ctest --test-dir build/msvc-debug --output-on-failure
+ctest --test-dir build/msvc-release --output-on-failure
+ctest --test-dir build/mingw-debug --output-on-failure
+ctest --test-dir build/mingw-release --output-on-failure
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-release --output-on-failure
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-sanitized --output-on-failure
+```
+
+All six native matrices passed 18/18 tests: MSVC Debug, MSVC Release, MinGW Debug, MinGW Release,
+WSL GCC Release, and WSL GCC Debug with ASan+UBSan. These suites include the four required M0/current
+compatibility directions, ABI manifest, SDK/current-plugin/M0-plugin exports, current C/C++ ABI
+tests, ownership/input tests, plugin lifecycle/conformance, CLI schema, Worker malformed-input, and
+repository policy tests. The sanitized suite reported no ASan or UBSan finding.
+
+Current MCP validation ran from `services/aibc-mcp` with `npm run typecheck`, `npm run lint`,
+`npm run build`, `npm test`, and `npm run format:check`; every command passed and `npm test` passed
+26/26. Current Worker regression and negative tests also passed in every native CTest matrix.
+
+Release export audits ran `python tools/check_exports.py --library <artifact> --allow <allowlist>`
+for MSVC and MinGW and the equivalent WSL command for ELF. Each SDK artifact exposed exactly 18
+allowed symbols; the current Mock and frozen-header M0 plugin each exposed only
+`aibc_plugin_query` on all three platforms. `python tools/check_policy.py --root .`, authored-source
+`clang-format 19.1.1 --dry-run --Werror`, and `git diff --check HEAD` passed.
+
+One initial MSVC incremental-build attempt was made from a terminal without the Visual Studio
+developer environment and failed with `C1083` for missing `stddef.h`. This was an environment-only
+failure: both builds passed after loading `VsDevCmd.bat`, and both complete MSVC suites then passed
+18/18. Linux Clang and remote GitHub Actions were not run locally; no push was authorized. The WSL
+GCC sanitizer run supplies the locally available ASan+UBSan evidence.
+
+### Deviations, remaining risks, and next boundary
+
+This slice intentionally stops after M1.1. ROI, orientation, strengthened Gray8 span behavior,
+workspace, trace, Worker/MCP 1.1, image decoding, and barcode algorithms remain unimplemented.
+No new production dependency was added. The local `.codegraph/` index remains untracked and is not
+part of the implementation. The rest of this M1 plan, beginning with M1.2, remains pending and must
+receive separate authorization. The suggested review checkpoint message is
+`test: freeze M0 ABI compatibility baseline`; no commit, tag, push, publication, or release was
+performed.
