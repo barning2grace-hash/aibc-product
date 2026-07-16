@@ -146,6 +146,27 @@ set_tests_properties(unit_input_validation PROPERTIES
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
 )
 
+add_executable(aibc_image_foundations unit/test_image_foundations.cpp)
+target_include_directories(aibc_image_foundations PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(aibc_image_foundations PRIVATE aibc_core)
+target_compile_features(aibc_image_foundations PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_image_foundations)
+aibc_apply_sanitizers(aibc_image_foundations)
+add_test(NAME unit_image_foundations COMMAND aibc_image_foundations)
+set_tests_properties(unit_image_foundations PROPERTIES LABELS "unit;negative;concurrency")
+
+add_executable(aibc_image_foundations_fuzz_smoke
+    unit/test_image_foundations_fuzz_smoke.cpp
+    "${CMAKE_SOURCE_DIR}/fuzz/fuzz_image_foundations.cpp"
+)
+target_include_directories(aibc_image_foundations_fuzz_smoke PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(aibc_image_foundations_fuzz_smoke PRIVATE aibc_core)
+target_compile_features(aibc_image_foundations_fuzz_smoke PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_image_foundations_fuzz_smoke)
+aibc_apply_sanitizers(aibc_image_foundations_fuzz_smoke)
+add_test(NAME fuzz_smoke_image_foundations COMMAND aibc_image_foundations_fuzz_smoke)
+set_tests_properties(fuzz_smoke_image_foundations PROPERTIES LABELS "fuzz;negative")
+
 add_executable(aibc_json_parser unit/test_json_parser.cpp)
 target_link_libraries(aibc_json_parser PRIVATE aibc_app_support)
 target_compile_features(aibc_json_parser PRIVATE cxx_std_20)

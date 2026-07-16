@@ -1,28 +1,8 @@
 #include "internal.hpp"
 
-#include <limits>
+#include "checked_math.hpp"
 
 namespace aibc::internal {
-
-namespace {
-
-bool checked_mul(std::size_t left, std::size_t right, std::size_t& out) noexcept {
-    if (left != 0 && right > std::numeric_limits<std::size_t>::max() / left) {
-        return false;
-    }
-    out = left * right;
-    return true;
-}
-
-bool checked_add(std::size_t left, std::size_t right, std::size_t& out) noexcept {
-    if (right > std::numeric_limits<std::size_t>::max() - left) {
-        return false;
-    }
-    out = left + right;
-    return true;
-}
-
-} // namespace
 
 aibc_v1_status validate_image(const aibc_v1_image_view* image) noexcept {
     if (image == nullptr || image->struct_size < AIBC_V1_IMAGE_VIEW_MIN_SIZE) {

@@ -31,6 +31,8 @@ endif()
 
 add_library(aibc_core STATIC
     src/core/core.cpp
+    src/core/image_foundations.cpp
+    src/core/workspace.cpp
     src/plugin_host/plugin_host.cpp
 )
 set_target_properties(aibc_core PROPERTIES
@@ -177,4 +179,14 @@ if(AIBC_BUILD_FUZZERS)
     )
     target_compile_options(fuzz_gray8_fixture PRIVATE -fsanitize=fuzzer,address,undefined)
     target_link_options(fuzz_gray8_fixture PRIVATE -fsanitize=fuzzer,address,undefined)
+
+    add_executable(fuzz_image_foundations fuzz/fuzz_image_foundations.cpp)
+    target_include_directories(fuzz_image_foundations PRIVATE src)
+    target_link_libraries(fuzz_image_foundations PRIVATE aibc_core)
+    target_compile_features(fuzz_image_foundations PRIVATE cxx_std_20)
+    set_target_properties(fuzz_image_foundations PROPERTIES
+        CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+    )
+    target_compile_options(fuzz_image_foundations PRIVATE -fsanitize=fuzzer,address,undefined)
+    target_link_options(fuzz_image_foundations PRIVATE -fsanitize=fuzzer,address,undefined)
 endif()

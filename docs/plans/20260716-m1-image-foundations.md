@@ -352,7 +352,7 @@ directory remains excluded from review and commit scope.
 ## Milestones
 
 - [x] M1 contract and frozen M0 ABI/plugin compatibility tests; repository remains M0-buildable.
-- [ ] Checked plane/ROI/orientation normalization and call-local workspace with unit tests.
+- [x] Checked plane/ROI/orientation normalization and call-local workspace with unit tests.
 - [ ] Additive C ABI, C++ wrapper, Mock/plugin routing, trace ownership, and exact export controls.
 - [ ] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
 - [ ] MCP input/output propagation, fake-worker integration, and security/root regression tests.
@@ -450,6 +450,67 @@ The design and test contract for `M1-002` through `M1-005` is frozen in
   alignment, mark/rewind, reset, ownership, and concurrency rules.
 
 This gate changed documentation only. No public header, production source, export, plugin, app,
-Worker, MCP, schema, dependency, fixture, or product-version change is part of it. The second M1
-milestone remains pending. The next safe implementation task is the internal-only slice described
-above; it requires separate review before public ABI integration.
+Worker, MCP, schema, dependency, fixture, or product-version change is part of it. It was committed
+locally as `299bb2c` with message `docs: freeze M1.2 image foundation contract` and was not pushed,
+tagged, published, or released.
+
+### M1.2 internal foundation slice completed on 2026-07-16
+
+The second milestone and the internal portions of `M1-002` through `M1-005` are complete. Internal
+checked add, multiply, and alignment helpers now provide the arithmetic used by the unchanged M0
+plane validator, zero-copy ROI normalization, and the workspace. `NormalizedImage` validates one
+Gray8 plane, accepts only orientation metadata 0/90/180/270, applies an optional half-open stored
+region, preserves stride and orientation, and narrows `data_size` to the exact checked ROI span. It
+does not read, copy, rotate, or allocate storage for pixels.
+
+`BoundedWorkspace` owns exactly 1 MiB of heap storage, is move-only, and implements checked aligned
+bump allocation, exact-capacity exhaustion, mark/rewind, and reset. It rejects zero-size and
+invalid alignment without moving the cursor. An internal-only storage-factory seam makes the
+`OUT_OF_MEMORY` path deterministic in unit tests; no allocator or workspace type crosses the C or
+plugin ABI. Eight concurrent test threads retain distinct workspace backing stores.
+
+The new direct unit test covers checked-arithmetic overflow, padded full-image span, exact ROI
+pointer/span, edge and one-pixel regions, all four orientations, malformed regions, coordinate and
+span overflow, short buffers, format/size limits, workspace alignment/exhaustion/rewind/reset,
+backing allocation failure, move-only ownership, and concurrent isolation. The same byte-oriented
+harness is built both as an optional libFuzzer target and as a fixed CTest smoke corpus. No public
+header, plugin Host, Mock plugin, C API decode path, export control, app, Worker, MCP, schema,
+fixture format, dependency, product version, or barcode algorithm changed. CodeGraph was refreshed
+to 60 files, 913 nodes, and 1,969 edges; its caller review and the real source confirm the new
+normalization and workspace are not yet called by production decode.
+
+Final builds and complete native suites used:
+
+```text
+cmd /c "call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 && cmake --build build\msvc-debug --parallel"
+cmd /c "call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 && cmake --build build\msvc-release --parallel"
+cmake --build build/mingw-debug --parallel
+cmake --build build/mingw-release --parallel
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-release --parallel
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-sanitized --parallel
+ctest --test-dir build/msvc-debug --output-on-failure
+ctest --test-dir build/msvc-release --output-on-failure
+ctest --test-dir build/mingw-debug --output-on-failure
+ctest --test-dir build/mingw-release --output-on-failure
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-release --output-on-failure
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-sanitized --output-on-failure
+```
+
+All six final native matrices passed 20/20: MSVC Debug/Release, MinGW Debug/Release, WSL GCC
+Release, and WSL GCC Debug with ASan+UBSan. The sanitizer suite reported no finding. Every suite
+includes the existing M0 compatibility directions, ABI manifest, exact SDK/Mock/M0-plugin export
+audits, C/C++ compile tests, CLI schema, Worker negative tests, policy, and the new unit and
+fuzz-smoke tests.
+
+Current MCP regression validation from `services/aibc-mcp` also passed `npm run typecheck`,
+`npm run lint`, `npm run build`, `npm test` (26/26), and `npm run format:check`. Final
+`clang-format 19.1.1 --dry-run --Werror`, `python tools/check_policy.py --root .`,
+`git diff --check HEAD`, the M0 public-header comparison, and the production-scope guard passed.
+The optional coverage-guided libFuzzer binary was not built or run because Linux Clang is not
+installed locally; the shared harness compiled with MinGW and ran in all six CTest matrices,
+including ASan+UBSan. Remote GitHub Actions were not run because no push was authorized.
+
+The implementation remains an uncommitted review checkpoint. The next safe task is a separately
+reviewed public-ABI integration slice for complete-field ScanOptions parsing, Region/orientation
+constants, plugin capability routing, and M0 compatibility updates. Trace, CLI, Worker 1.1, MCP
+1.1, image-file decoding, and barcode algorithms remain outside that next slice.
