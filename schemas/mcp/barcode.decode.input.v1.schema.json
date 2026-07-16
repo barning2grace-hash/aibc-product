@@ -20,10 +20,7 @@
               "maxLength": 4096
             }
           },
-          "required": [
-            "kind",
-            "uri"
-          ]
+          "required": ["kind", "uri"]
         },
         {
           "type": "object",
@@ -38,10 +35,7 @@
               "maxLength": 4096
             }
           },
-          "required": [
-            "kind",
-            "uri"
-          ]
+          "required": ["kind", "uri"]
         },
         {
           "type": "object",
@@ -55,10 +49,7 @@
               "pattern": "^[A-Za-z0-9_-]{1,128}$"
             }
           },
-          "required": [
-            "kind",
-            "artifact_id"
-          ]
+          "required": ["kind", "artifact_id"]
         },
         {
           "type": "object",
@@ -80,11 +71,7 @@
               "maxLength": 5592408
             }
           },
-          "required": [
-            "kind",
-            "mime_type",
-            "data"
-          ]
+          "required": ["kind", "mime_type", "data"]
         }
       ]
     },
@@ -98,12 +85,7 @@
       }
     },
     "profile": {
-      "enum": [
-        "fast",
-        "balanced",
-        "robust",
-        "forensic"
-      ]
+      "const": "default"
     },
     "max_symbols": {
       "type": "integer",
@@ -116,14 +98,8 @@
       "maximum": 120000
     },
     "trace": {
-      "enum": [
-        "none",
-        "summary",
-        "detailed"
-      ]
+      "const": "none"
     }
   },
-  "required": [
-    "source"
-  ]
+  "required": ["source"]
 }

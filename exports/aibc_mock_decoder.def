@@ -1,0 +1,3 @@
+LIBRARY aibc_mock_decoder
+EXPORTS
+    aibc_plugin_query

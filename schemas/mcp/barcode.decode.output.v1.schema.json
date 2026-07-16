@@ -1,108 +1,54 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/aibc/schemas/barcode.decode.output.v1.json",
-  "title": "AIBC barcode.decode output v1",
+  "$defs": {
+    "sdk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "abi_version", "build_id"],
+      "properties": {
+        "version": { "type": "string", "maxLength": 64 },
+        "abi_version": { "type": "integer", "minimum": 0 },
+        "build_id": { "type": "string", "maxLength": 128 }
+      }
+    }
+  },
   "type": "object",
   "additionalProperties": false,
+  "required": ["schema_version", "request_id", "status", "symbols", "warnings", "limits_applied", "artifacts", "sdk", "profile"],
   "properties": {
-    "schema_version": {
-      "const": "1.0"
-    },
-    "request_id": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-    },
-    "status": {
-      "enum": [
-        "ok",
-        "no_symbol",
-        "invalid_request",
-        "source_unavailable",
-        "unsupported_format",
-        "limit_exceeded",
-        "plugin_unavailable",
-        "deadline_exceeded",
-        "worker_failed",
-        "internal_error"
-      ]
-    },
+    "schema_version": { "const": "1.0" },
+    "request_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "status": { "enum": ["ok", "no_symbol", "invalid_request", "source_unavailable", "unsupported_format", "limit_exceeded", "plugin_unavailable", "deadline_exceeded", "cancelled", "worker_failed", "malformed_plugin_result", "internal_error"] },
     "symbols": {
       "type": "array",
       "maxItems": 256,
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "required": ["symbology", "raw_bytes_base64", "text", "text_encoding", "payload_trust", "confidence", "validation", "geometry", "warnings"],
         "properties": {
-          "symbology": {
-            "type": "string"
-          },
-          "raw_bytes_base64": {
-            "type": "string"
-          },
-          "text": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "text_encoding": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "payload_trust": {
-            "const": "untrusted_data"
-          },
-          "confidence": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "minimum": 0,
-            "maximum": 1
-          },
+          "symbology": { "type": "string", "maxLength": 64 },
+          "raw_bytes_base64": { "type": "string", "maxLength": 87384 },
+          "text": { "type": ["string", "null"], "maxLength": 65536 },
+          "text_encoding": { "type": ["string", "null"], "maxLength": 64 },
+          "payload_trust": { "const": "untrusted_data" },
+          "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
           "validation": {
             "type": "object",
             "additionalProperties": false,
+            "required": ["checksum", "ecc"],
             "properties": {
-              "checksum": {
-                "enum": [
-                  "valid",
-                  "invalid",
-                  "not_applicable",
-                  "unknown"
-                ]
-              },
-              "ecc": {
-                "enum": [
-                  "valid",
-                  "invalid",
-                  "not_applicable",
-                  "unknown"
-                ]
-              }
-            },
-            "required": [
-              "checksum",
-              "ecc"
-            ]
+              "checksum": { "enum": ["valid", "invalid", "not_applicable", "unknown"] },
+              "ecc": { "enum": ["valid", "invalid", "not_applicable", "unknown"] }
+            }
           },
           "geometry": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "additionalProperties": false,
+            "required": ["fidelity", "corners"],
             "properties": {
-              "fidelity": {
-                "enum": [
-                  "precise",
-                  "coarse",
-                  "unknown"
-                ]
-              },
+              "fidelity": { "enum": ["precise", "coarse", "unknown"] },
               "corners": {
                 "type": "array",
                 "minItems": 4,
@@ -110,87 +56,36 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
+                  "required": ["x", "y"],
                   "properties": {
-                    "x": {
-                      "type": "number"
-                    },
-                    "y": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "x",
-                    "y"
-                  ]
+                    "x": { "type": "number" },
+                    "y": { "type": "number" }
+                  }
                 }
               }
-            },
-            "required": [
-              "fidelity",
-              "corners"
-            ]
-          },
-          "warnings": {
-            "type": "array",
-            "maxItems": 64,
-            "items": {
-              "type": "string",
-              "maxLength": 512
             }
-          }
-        },
-        "required": [
-          "symbology",
-          "raw_bytes_base64",
-          "text",
-          "text_encoding",
-          "payload_trust",
-          "confidence",
-          "validation",
-          "geometry",
-          "warnings"
-        ]
+          },
+          "warnings": { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 512 } }
+        }
       }
     },
-    "warnings": {
-      "type": "array",
-      "maxItems": 64,
-      "items": {
-        "type": "string",
-        "maxLength": 512
-      }
-    },
+    "warnings": { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 512 } },
+    "limits_applied": { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 128 } },
     "artifacts": {
       "type": "array",
       "maxItems": 64,
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "required": ["uri", "mime_type", "description"],
         "properties": {
-          "uri": {
-            "type": "string"
-          },
-          "mime_type": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "uri",
-          "mime_type",
-          "description"
-        ]
+          "uri": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "mime_type": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": { "type": "string", "maxLength": 512 }
+        }
       }
-    }
-  },
-  "required": [
-    "schema_version",
-    "request_id",
-    "status",
-    "symbols",
-    "warnings",
-    "artifacts"
-  ]
+    },
+    "sdk": { "$ref": "#/$defs/sdk" },
+    "profile": { "type": "string", "maxLength": 64 }
+  }
 }

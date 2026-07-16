@@ -1,0 +1,134 @@
+add_executable(aibc_c_api_compile abi/test_c_api.c)
+set_target_properties(aibc_c_api_compile PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+target_link_libraries(aibc_c_api_compile PRIVATE aibc)
+aibc_apply_warnings(aibc_c_api_compile)
+aibc_apply_sanitizers(aibc_c_api_compile)
+add_test(NAME abi_c_api COMMAND aibc_c_api_compile)
+set_tests_properties(abi_c_api PROPERTIES
+    LABELS "abi"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+add_executable(aibc_cpp_wrapper_compile abi/test_cpp_wrapper.cpp)
+set_target_properties(aibc_cpp_wrapper_compile PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_link_libraries(aibc_cpp_wrapper_compile PRIVATE aibc_cpp)
+aibc_apply_warnings(aibc_cpp_wrapper_compile)
+aibc_apply_sanitizers(aibc_cpp_wrapper_compile)
+add_test(NAME abi_cpp_wrapper COMMAND aibc_cpp_wrapper_compile)
+set_tests_properties(abi_cpp_wrapper PROPERTIES
+    LABELS "abi"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+add_executable(aibc_input_validation unit/test_input_validation.cpp)
+target_link_libraries(aibc_input_validation PRIVATE aibc)
+target_compile_features(aibc_input_validation PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_input_validation)
+aibc_apply_sanitizers(aibc_input_validation)
+add_test(NAME unit_input_validation COMMAND aibc_input_validation)
+set_tests_properties(unit_input_validation PROPERTIES
+    LABELS "unit;negative"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+add_executable(aibc_json_parser unit/test_json_parser.cpp)
+target_link_libraries(aibc_json_parser PRIVATE aibc_app_support)
+target_compile_features(aibc_json_parser PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_json_parser)
+aibc_apply_sanitizers(aibc_json_parser)
+add_test(NAME unit_json_parser COMMAND aibc_json_parser)
+set_tests_properties(unit_json_parser PROPERTIES LABELS "unit;negative")
+
+add_executable(aibc_fixture_parser unit/test_fixture_parser.cpp)
+target_link_libraries(aibc_fixture_parser PRIVATE aibc_app_support)
+target_compile_features(aibc_fixture_parser PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_fixture_parser)
+aibc_apply_sanitizers(aibc_fixture_parser)
+add_test(NAME unit_fixture_parser COMMAND aibc_fixture_parser)
+set_tests_properties(unit_fixture_parser PROPERTIES LABELS "unit;negative")
+
+add_executable(aibc_plugin_lifecycle integration/test_plugin_lifecycle.cpp)
+target_link_libraries(aibc_plugin_lifecycle PRIVATE aibc ${CMAKE_DL_LIBS})
+target_compile_features(aibc_plugin_lifecycle PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_plugin_lifecycle)
+aibc_apply_sanitizers(aibc_plugin_lifecycle)
+add_test(NAME integration_plugin_lifecycle
+    COMMAND aibc_plugin_lifecycle "$<TARGET_FILE:aibc_test_malformed_plugin>"
+)
+set_tests_properties(integration_plugin_lifecycle PROPERTIES LABELS "integration;abi")
+set_tests_properties(integration_plugin_lifecycle PROPERTIES
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+function(aibc_add_conformance_plugin target thread_model)
+    add_library(${target} MODULE plugins/conformance_plugin.cpp)
+    target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/include")
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    target_compile_definitions(${target} PRIVATE "AIBC_TEST_THREAD_MODEL=${thread_model}")
+    set_target_properties(${target} PROPERTIES PREFIX "")
+    aibc_apply_warnings(${target})
+    aibc_apply_sanitizers(${target})
+    aibc_apply_hidden_visibility(${target})
+endfunction()
+
+aibc_add_conformance_plugin(aibc_test_malformed_plugin AIBC_THREAD_MODEL_REENTRANT)
+aibc_add_conformance_plugin(aibc_test_instance_plugin AIBC_THREAD_MODEL_INSTANCE_SERIAL)
+aibc_add_conformance_plugin(aibc_test_global_plugin AIBC_THREAD_MODEL_GLOBAL_SERIAL)
+
+function(aibc_add_bad_plugin target kind)
+    add_library(${target} MODULE plugins/bad_plugin.cpp)
+    target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/include")
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    target_compile_definitions(${target} PRIVATE "AIBC_TEST_BAD_KIND=${kind}")
+    set_target_properties(${target} PROPERTIES PREFIX "")
+    aibc_apply_warnings(${target})
+    aibc_apply_sanitizers(${target})
+    aibc_apply_hidden_visibility(${target})
+endfunction()
+
+aibc_add_bad_plugin(aibc_test_short_table_plugin 1)
+aibc_add_bad_plugin(aibc_test_null_callback_plugin 2)
+aibc_add_bad_plugin(aibc_test_process_isolated_plugin 3)
+
+add_executable(aibc_plugin_conformance integration/test_plugin_conformance.cpp)
+target_link_libraries(aibc_plugin_conformance PRIVATE aibc)
+target_compile_features(aibc_plugin_conformance PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_plugin_conformance)
+aibc_apply_sanitizers(aibc_plugin_conformance)
+add_test(NAME integration_plugin_conformance
+    COMMAND aibc_plugin_conformance
+            "$<TARGET_FILE:aibc_test_malformed_plugin>"
+            "$<TARGET_FILE:aibc_test_instance_plugin>"
+            "$<TARGET_FILE:aibc_test_global_plugin>"
+            "$<TARGET_FILE:aibc_test_short_table_plugin>"
+            "$<TARGET_FILE:aibc_test_null_callback_plugin>"
+            "$<TARGET_FILE:aibc_test_process_isolated_plugin>"
+)
+set_tests_properties(integration_plugin_conformance PROPERTIES
+    LABELS "integration;abi;negative"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+    TIMEOUT 30
+)
+
+add_test(NAME integration_cli_schema
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_cli_schema.py"
+            --cli "$<TARGET_FILE:aibc_cli>"
+            --plugin "$<TARGET_FILE:aibc_mock_decoder>"
+            --schema-root "${CMAKE_SOURCE_DIR}/schemas/native"
+)
+set_tests_properties(integration_cli_schema PROPERTIES LABELS "integration;schema")
+
+add_test(NAME negative_worker_protocol
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/negative/test_worker_protocol.py"
+            --worker "$<TARGET_FILE:aibc_worker>"
+            --plugin "$<TARGET_FILE:aibc_mock_decoder>"
+)
+set_tests_properties(negative_worker_protocol PROPERTIES LABELS "negative;integration")
+
+add_test(NAME policy_repository
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_policy.py"
+            --root "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(policy_repository PROPERTIES LABELS "policy")

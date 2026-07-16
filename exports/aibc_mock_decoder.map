@@ -1,0 +1,4 @@
+AIBC_PLUGIN_1.0 {
+    global: aibc_plugin_query;
+    local: *;
+};

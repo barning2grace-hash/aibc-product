@@ -1,0 +1,8 @@
+/build/
+/out/
+/.cache/
+/services/aibc-mcp/dist/
+/services/aibc-mcp/node_modules/
+*.user
+*.suo
+*.log

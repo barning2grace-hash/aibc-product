@@ -1,0 +1,139 @@
+name: native
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.compiler }} ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [GCC, Clang]
+        config: [Debug, Release]
+        include:
+          - compiler: GCC
+            cc: gcc
+            cxx: g++
+          - compiler: Clang
+            cc: clang
+            cxx: clang++
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install test-only Python dependency
+        run: python3 -m pip install --disable-pip-version-check -r tools/requirements-test.txt
+      - name: Configure
+        run: >-
+          cmake -S . -B build/native -G Ninja
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          -DBUILD_TESTING=ON
+          -DAIBC_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build/native --parallel
+      - name: Test and export audit
+        run: ctest --test-dir build/native --output-on-failure --no-tests=error --timeout 60
+
+  windows:
+    name: Windows MSVC ${{ matrix.config }}
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install test-only Python dependency
+        run: py -3 -m pip install --disable-pip-version-check -r tools/requirements-test.txt
+      - name: Configure
+        run: cmake -S . -B build/native -A x64 -DBUILD_TESTING=ON -DAIBC_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build/native --config ${{ matrix.config }} --parallel
+      - name: Test and export audit
+        run: >-
+          ctest --test-dir build/native -C ${{ matrix.config }}
+          --output-on-failure --no-tests=error --timeout 60
+
+  sanitizers:
+    name: ${{ matrix.compiler }} ASan+UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [GCC, Clang]
+        include:
+          - compiler: GCC
+            cc: gcc
+            cxx: g++
+          - compiler: Clang
+            cc: clang
+            cxx: clang++
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:check_initialization_order=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install test-only Python dependency
+        run: python3 -m pip install --disable-pip-version-check -r tools/requirements-test.txt
+      - name: Configure
+        run: >-
+          cmake -S . -B build/sanitized -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON
+          -DAIBC_WARNINGS_AS_ERRORS=ON
+          -DAIBC_ENABLE_ASAN=ON
+          -DAIBC_ENABLE_UBSAN=ON
+      - name: Build
+        run: cmake --build build/sanitized --parallel
+      - name: Test
+        run: ctest --test-dir build/sanitized --output-on-failure --no-tests=error --timeout 60
+
+  fuzz-smoke:
+    name: Clang fuzz smoke corpus
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CC: clang
+      CXX: clang++
+      ASAN_OPTIONS: detect_leaks=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: >-
+          cmake -S . -B build/fuzz -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=OFF
+          -DAIBC_WARNINGS_AS_ERRORS=ON
+          -DAIBC_BUILD_FUZZERS=ON
+      - name: Build
+        run: cmake --build build/fuzz --parallel
+      - name: Worker parser corpus
+        run: build/fuzz/fuzz_worker_json -runs=100 fuzz/corpus/worker
+      - name: Image view corpus
+        run: build/fuzz/fuzz_gray8_fixture -runs=100 fuzz/corpus/gray8
