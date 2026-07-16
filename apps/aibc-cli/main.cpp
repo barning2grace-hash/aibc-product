@@ -146,7 +146,9 @@ int main(int argc, char** argv) {
         aibc_v1_runtime_release(runtime);
         return exit_code(status);
     }
-    const aibc_v1_scan_options options{sizeof(options), 0, 1, 0};
+    aibc_v1_scan_options options{};
+    options.struct_size = sizeof(options);
+    options.max_results = 1;
     aibc_v1_result_set* results = nullptr;
     status = aibc_v1_scanner_decode(scanner, &fixture.view, &options, nullptr, &results);
     std::cout << aibc::app::decode_json(status, results, "cli") << '\n';

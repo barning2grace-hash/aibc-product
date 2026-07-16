@@ -31,9 +31,12 @@ int main() {
     moved_runtime.reset();
     const std::uint8_t pixel = 0;
     const aibc_v1_image_plane plane{sizeof(plane), &pixel, 1, 1};
-    const aibc_v1_image_view image{sizeof(image), 1, 1, AIBC_PIXEL_FORMAT_GRAY8, 0, &plane, 1};
+    const aibc_v1_image_view image{sizeof(image),        1,      1, AIBC_PIXEL_FORMAT_GRAY8,
+                                   AIBC_ORIENTATION_180, &plane, 1};
     aibc::ResultSet results;
-    if (scanner.decode(image, results) != AIBC_STATUS_NO_SYMBOL) {
+    aibc::ScanOptions options;
+    options.max_results(1).region(aibc::Region{0, 0, 1, 1});
+    if (scanner.decode(image, results, options) != AIBC_STATUS_NO_SYMBOL) {
         return 4;
     }
     aibc::ResultSet moved_results(std::move(results));

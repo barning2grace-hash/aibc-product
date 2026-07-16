@@ -95,7 +95,8 @@ bool run_current_host(const std::filesystem::path& path) {
         !equal_view(capability.decoder_id, "org.aibc.test.m0-no-symbol") ||
         capability.thread_model != AIBC_THREAD_MODEL_REENTRANT ||
         capability.pixel_format_count != 1 || capability.pixel_formats == nullptr ||
-        capability.pixel_formats[0] != AIBC_PIXEL_FORMAT_GRAY8 || capability.symbology_count != 0) {
+        capability.pixel_formats[0] != AIBC_PIXEL_FORMAT_GRAY8 || capability.symbology_count != 0 ||
+        capability.flags != 0) {
         aibc_v1_runtime_release(runtime);
         return false;
     }
@@ -110,17 +111,36 @@ bool run_current_host(const std::filesystem::path& path) {
     const aibc_v1_image_plane plane{sizeof(plane), &pixel, 1, 1};
     const aibc_v1_image_view image{sizeof(image), 1, 1, AIBC_PIXEL_FORMAT_GRAY8, 0, &plane, 1};
     const auto decode_status = aibc_v1_scanner_decode(scanner, &image, nullptr, nullptr, &results);
-    aibc_v1_scanner_release(scanner);
-    scanner = nullptr;
     if (decode_status != AIBC_STATUS_NO_SYMBOL || results == nullptr) {
         aibc_v1_result_set_release(results);
+        aibc_v1_scanner_release(scanner);
         return false;
     }
     std::size_t result_count = 1;
     const bool valid =
         aibc_v1_result_set_size(results, &result_count) == AIBC_STATUS_OK && result_count == 0;
     aibc_v1_result_set_release(results);
-    return valid;
+    if (!valid) {
+        aibc_v1_scanner_release(scanner);
+        return false;
+    }
+
+    aibc_v1_image_view rotated = image;
+    rotated.orientation_degrees = AIBC_ORIENTATION_90;
+    results = nullptr;
+    if (aibc_v1_scanner_decode(scanner, &rotated, nullptr, nullptr, &results) !=
+            AIBC_STATUS_NO_SYMBOL ||
+        results == nullptr) {
+        aibc_v1_result_set_release(results);
+        aibc_v1_scanner_release(scanner);
+        return false;
+    }
+    result_count = 1;
+    const bool skipped =
+        aibc_v1_result_set_size(results, &result_count) == AIBC_STATUS_OK && result_count == 0;
+    aibc_v1_result_set_release(results);
+    aibc_v1_scanner_release(scanner);
+    return skipped;
 }
 
 } // namespace

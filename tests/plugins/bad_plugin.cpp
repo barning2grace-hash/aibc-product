@@ -32,6 +32,9 @@ aibc_v1_status AIBC_CALL capability(aibc_v1_plugin_capability* output) {
     output->pixel_format_count = 1;
     output->max_width = 1;
     output->max_height = 1;
+    if constexpr (AIBC_TEST_BAD_KIND == 4) {
+        output->flags = UINT32_C(2);
+    }
     return AIBC_STATUS_OK;
 }
 

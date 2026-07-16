@@ -302,8 +302,9 @@ int main(int argc, char** argv) {
                 request_id);
             continue;
         }
-        const aibc_v1_scan_options options{sizeof(options), 0,
-                                           static_cast<std::uint32_t>(max_symbols), 0};
+        aibc_v1_scan_options options{};
+        options.struct_size = sizeof(options);
+        options.max_results = static_cast<std::uint32_t>(max_symbols);
         aibc_v1_result_set* results = nullptr;
         status = aibc_v1_scanner_decode(scanner, &fixture.view, &options, nullptr, &results);
         emit_response(

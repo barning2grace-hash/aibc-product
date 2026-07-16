@@ -487,7 +487,7 @@ aibc_v1_status Plugin::load(const std::filesystem::path& path,
             plugin->fingerprint_.empty() || capability.max_width == 0 ||
             capability.max_width > kMaxDimension || capability.max_height == 0 ||
             capability.max_height > kMaxDimension || capability.max_payload_bytes > kMaxString ||
-            capability.flags != 0) {
+            (capability.flags & ~AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA) != 0) {
             return AIBC_STATUS_PLUGIN_ERROR;
         }
         plugin->thread_model_ = capability.thread_model;
@@ -513,6 +513,7 @@ aibc_v1_status Plugin::load(const std::filesystem::path& path,
         plugin->max_width_ = capability.max_width;
         plugin->max_height_ = capability.max_height;
         plugin->max_payload_bytes_ = capability.max_payload_bytes;
+        plugin->flags_ = capability.flags;
         if (plugin->thread_model_ == AIBC_THREAD_MODEL_GLOBAL_SERIAL) {
             plugin->global_mutex_ = global_mutex_for(plugin->id_);
         }
@@ -586,6 +587,8 @@ void Plugin::unload() noexcept {
 
 bool Plugin::supports(const aibc_v1_image_view& image) const noexcept {
     return image.width <= max_width_ && image.height <= max_height_ &&
+           (image.orientation_degrees == AIBC_ORIENTATION_0 ||
+            (flags_ & AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA) != 0) &&
            std::find(pixel_formats_.begin(), pixel_formats_.end(), image.pixel_format) !=
                pixel_formats_.end();
 }

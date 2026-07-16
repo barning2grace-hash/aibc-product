@@ -3,11 +3,49 @@
 
 #include "aibc.h"
 
+#include <cstdint>
 #include <utility>
 
 namespace aibc {
 
 using Status = aibc_v1_status;
+
+class Region {
+  public:
+    Region() noexcept { value_.struct_size = sizeof(value_); }
+    Region(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) noexcept
+        : Region() {
+        value_.x = x;
+        value_.y = y;
+        value_.width = width;
+        value_.height = height;
+    }
+    const aibc_v1_region* native_handle() const noexcept { return &value_; }
+
+  private:
+    aibc_v1_region value_{};
+};
+
+class ScanOptions {
+  public:
+    ScanOptions() noexcept { value_.struct_size = sizeof(value_); }
+    ScanOptions& max_results(std::uint32_t value) noexcept {
+        value_.max_results = value;
+        return *this;
+    }
+    ScanOptions& region(const Region& value) noexcept {
+        value_.region = *value.native_handle();
+        return *this;
+    }
+    ScanOptions& clear_region() noexcept {
+        value_.region = {};
+        return *this;
+    }
+    const aibc_v1_scan_options* native_handle() const noexcept { return &value_; }
+
+  private:
+    aibc_v1_scan_options value_{};
+};
 
 class ResultSet {
   public:
@@ -159,6 +197,10 @@ class Scanner {
             out.reset(value);
         }
         return status;
+    }
+    Status decode(const aibc_v1_image_view& image, ResultSet& out, const ScanOptions& options,
+                  const CancelToken* cancel = nullptr) noexcept {
+        return decode(image, out, options.native_handle(), cancel);
     }
     void reset(aibc_v1_scanner* value = nullptr) noexcept {
         if (handle_ == value) {

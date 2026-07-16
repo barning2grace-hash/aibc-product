@@ -1,4 +1,7 @@
+#include "../core/image_foundations.hpp"
 #include "../core/internal.hpp"
+#include "../core/scan_options.hpp"
+#include "../core/workspace.hpp"
 #include "../plugin_host/plugin_host.hpp"
 
 #include <aibc/aibc.h>
@@ -37,6 +40,7 @@ struct CapabilityCache {
     std::uint32_t max_width = 0;
     std::uint32_t max_height = 0;
     std::uint32_t max_payload_bytes = 0;
+    std::uint32_t flags = 0;
 };
 
 } // namespace
@@ -170,6 +174,7 @@ aibc_v1_status AIBC_CALL aibc_v1_runtime_create(const aibc_v1_runtime_options* o
             cache.max_width = plugin->max_width();
             cache.max_height = plugin->max_height();
             cache.max_payload_bytes = plugin->max_payload_bytes();
+            cache.flags = plugin->flags();
             runtime->state->plugins.push_back(std::move(plugin));
             runtime->capabilities.push_back(std::move(cache));
             auto& stored = runtime->capabilities.back();
@@ -227,6 +232,7 @@ aibc_v1_status AIBC_CALL aibc_v1_runtime_get_capability(const aibc_v1_runtime* r
     out_capability->max_width = source.max_width;
     out_capability->max_height = source.max_height;
     out_capability->max_payload_bytes = source.max_payload_bytes;
+    out_capability->flags = source.flags;
     aibc::internal::clear_last_error();
     return AIBC_STATUS_OK;
 }
@@ -276,12 +282,8 @@ aibc_v1_status AIBC_CALL aibc_v1_scanner_decode(aibc_v1_scanner* scanner,
             aibc::internal::set_last_error("invalid scanner");
             return AIBC_STATUS_INVALID_ARGUMENT;
         }
-        auto status = aibc::internal::validate_image(image);
-        if (status != AIBC_STATUS_OK) {
-            aibc::internal::set_last_error("invalid image view");
-            return status;
-        }
-        status = aibc::internal::validate_scan_options(options);
+        aibc::internal::ParsedScanOptions parsed_options;
+        auto status = aibc::internal::parse_scan_options(options, parsed_options);
         if (status != AIBC_STATUS_OK) {
             aibc::internal::set_last_error("invalid scan options");
             return status;
@@ -291,18 +293,41 @@ aibc_v1_status AIBC_CALL aibc_v1_scanner_decode(aibc_v1_scanner* scanner,
             return AIBC_STATUS_CANCELLED;
         }
 
+        aibc::internal::BoundedWorkspace workspace;
+        status = aibc::internal::BoundedWorkspace::create(workspace);
+        if (status != AIBC_STATUS_OK) {
+            aibc::internal::set_last_error("workspace creation failed");
+            return status;
+        }
+        void* normalized_storage = nullptr;
+        status = workspace.allocate(sizeof(aibc::internal::NormalizedImage),
+                                    alignof(aibc::internal::NormalizedImage), &normalized_storage);
+        if (status != AIBC_STATUS_OK) {
+            aibc::internal::set_last_error("workspace exhausted");
+            return status;
+        }
+        auto* normalized = ::new (normalized_storage) aibc::internal::NormalizedImage();
+        struct NormalizedImageGuard {
+            aibc::internal::NormalizedImage* value;
+            ~NormalizedImageGuard() { value->~NormalizedImage(); }
+        } normalized_guard{normalized};
+        status = aibc::internal::normalize_gray8_image(
+            image, parsed_options.has_region ? &parsed_options.region : nullptr, *normalized);
+        if (status != AIBC_STATUS_OK) {
+            aibc::internal::set_last_error("invalid image view");
+            return status;
+        }
+
         auto results = std::make_unique<aibc_v1_result_set>();
-        const auto result_limit = options != nullptr && options->max_results != 0
-                                      ? options->max_results
-                                      : aibc::internal::kMaxResults;
+        const auto result_limit = parsed_options.max_results;
         for (const auto& plugin : scanner->state->plugins) {
             if (results->data.symbols.size() >= result_limit) {
                 break;
             }
-            if (!plugin->supports(*image)) {
+            if (!plugin->supports(normalized->view())) {
                 continue;
             }
-            status = plugin->decode(image, options, results->data);
+            status = plugin->decode(&normalized->view(), options, results->data);
             if (status != AIBC_STATUS_OK && status != AIBC_STATUS_NO_SYMBOL) {
                 aibc::internal::set_last_error("plugin decode failed");
                 return status;

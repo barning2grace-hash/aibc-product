@@ -69,8 +69,8 @@ aibc_v1_status AIBC_CALL get_capability(aibc_v1_plugin_capability* output) {
     output->thread_model = AIBC_TEST_THREAD_MODEL;
     output->pixel_formats = kFormats;
     output->pixel_format_count = 1;
-    output->max_width = 16384;
-    output->max_height = 16384;
+    output->max_width = 1;
+    output->max_height = 1;
     return AIBC_STATUS_OK;
 }
 

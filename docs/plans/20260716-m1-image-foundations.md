@@ -384,7 +384,7 @@ protocol propagation; those remain later milestones.
 
 - [x] M1 contract and frozen M0 ABI/plugin compatibility tests; repository remains M0-buildable.
 - [x] Checked plane/ROI/orientation normalization and call-local workspace with unit tests.
-- [ ] M1.3a additive public image options, C++ wrapper, Mock/plugin routing, and M0 compatibility.
+- [x] M1.3a additive public image options, C++ wrapper, Mock/plugin routing, and M0 compatibility.
 - [ ] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
 - [ ] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
 - [ ] MCP input/output propagation, fake-worker integration, and security/root regression tests.
@@ -546,3 +546,56 @@ The M1.2 implementation was committed locally as `253b89c` with message
 `feat: add internal image foundations`; it was not pushed, tagged, published, or released. The next
 safe task is M1.3a as bounded above. M1.3b trace work, CLI, Worker 1.1, MCP 1.1, image-file decoding,
 and barcode algorithms remain outside that next slice.
+
+### M1.3a completed on 2026-07-16
+
+The additive image-option integration is complete. The public C11 header now declares the four
+frozen orientation values, the 24-byte Region prefix, the frozen trace-level slot, and the
+orientation-metadata capability bit. `aibc_v1_scan_options` is 48 bytes on each currently supported
+64-bit profile, while `AIBC_V1_SCAN_OPTIONS_MIN_SIZE` remains the 16-byte M0 prefix and
+`AIBC_ABI_VERSION` remains `0x00010000`. The independent current-header manifest records MSVC,
+MinGW, and Linux facts separately and verifies that the export allowlists still match the frozen M0
+set of exactly 18 SDK symbols and the sole plugin symbol `aibc_plugin_query`.
+
+ScanOptions parsing now reads only complete fields, defaults absent fields, validates the nested
+Region size against the checked outer extent, and ignores a well-formed unknown Region tail.
+`AIBC_TRACE_BASIC` is deliberately rejected in this slice because trace structures, ownership, and
+accessors remain M1.3b work. Each valid synchronous decode creates one 1 MiB call-local workspace,
+places the normalized image view in it, applies the checked stored-coordinate ROI without copying
+or rotating pixels, and routes on normalized dimensions. Non-zero orientation is sent only to a
+plugin that advertises the capability bit; the current Host skips the frozen M0 plugin and still
+returns an owned empty ResultSet, while the owned Mock advertises the bit and returns deterministic
+`NO_SYMBOL` for all four orientations. The C++17 wrapper adds `Region` and `ScanOptions` value
+wrappers without changing handle ownership or exposing an internal type.
+
+Final native validation used these commands:
+
+```text
+call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 && cmake --build build\msvc-debug --parallel
+call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 && cmake --build build\msvc-release --parallel
+cmake --build build/mingw-debug --parallel
+cmake --build build/mingw-release --parallel
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-release --parallel
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-sanitized --parallel
+ctest --test-dir build/msvc-debug --output-on-failure
+ctest --test-dir build/msvc-release --output-on-failure
+ctest --test-dir build/mingw-debug --output-on-failure
+ctest --test-dir build/mingw-release --output-on-failure
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-release --output-on-failure
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-sanitized --output-on-failure
+```
+
+All six native matrices passed 22/22 tests. This includes C11 and C++17 compile/run tests, all four
+M0/current compatibility directions, both ABI manifests, SDK/Mock/M0-plugin binary export audits,
+complete-field and nested-size negatives, normalized ROI routing, M0-plugin orientation skipping,
+Mock capability/orientation coverage, CLI JSON Schema, malformed Worker input, policy checks, and
+the existing fuzz smoke corpus. The sanitized Linux matrix reported no ASan or UBSan finding.
+
+The unchanged MCP service was revalidated from `services/aibc-mcp` with `npm run typecheck`,
+`npm run lint`, `npm run build`, `npm test`, and `npm run format:check`; all checks passed and the
+test suite passed 26/26. Final local audits also passed `clang-format --dry-run --Werror`,
+`python tools/check_policy.py --root .`, `git diff --check HEAD`, the frozen M0 baseline comparison,
+and the no-change check for `exports/`. No dependency, fixture, trace behavior, export, CLI/Worker
+protocol, MCP behavior, image-file decoder, or barcode algorithm was added. No push, tag, publish,
+or release was performed. The next safe task is the separately reviewed M1.3b trace-ownership slice;
+M1.4 and later protocol work must not begin before that checkpoint.

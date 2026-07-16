@@ -128,6 +128,27 @@ if(AIBC_M0_ABI_PROFILE)
     set_tests_properties(abi_m0_manifest PROPERTIES LABELS "abi;compatibility")
 endif()
 
+add_executable(aibc_m1_image_abi_probe abi/m1_image_abi_probe.cpp)
+set_target_properties(aibc_m1_image_abi_probe PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_include_directories(aibc_m1_image_abi_probe PRIVATE "${CMAKE_SOURCE_DIR}/include")
+aibc_apply_warnings(aibc_m1_image_abi_probe)
+aibc_apply_sanitizers(aibc_m1_image_abi_probe)
+if(AIBC_M0_ABI_PROFILE)
+    add_test(NAME abi_m1_image_manifest
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/abi/test_m1_image_abi_manifest.py"
+                --probe "$<TARGET_FILE:aibc_m1_image_abi_probe>"
+                --manifest "${CMAKE_CURRENT_SOURCE_DIR}/abi/m1_image_abi_manifest.json"
+                --m0-manifest "${CMAKE_CURRENT_SOURCE_DIR}/abi/m0_abi_manifest.json"
+                --profile "${AIBC_M0_ABI_PROFILE}"
+                --sdk-allow "${CMAKE_SOURCE_DIR}/exports/aibc.allow"
+                --plugin-allow "${CMAKE_SOURCE_DIR}/exports/aibc_mock_decoder.allow"
+    )
+    set_tests_properties(abi_m1_image_manifest PROPERTIES LABELS "abi;compatibility")
+endif()
+
 add_test(NAME abi_exports_m0_plugin
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_exports.py"
             --library "$<TARGET_FILE:aibc_m0_compat_plugin>"
@@ -196,6 +217,19 @@ set_tests_properties(integration_plugin_lifecycle PROPERTIES
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
 )
 
+add_executable(aibc_mock_image_options integration/test_mock_image_options.cpp)
+target_link_libraries(aibc_mock_image_options PRIVATE aibc)
+target_compile_features(aibc_mock_image_options PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_mock_image_options)
+aibc_apply_sanitizers(aibc_mock_image_options)
+add_test(NAME integration_mock_image_options
+    COMMAND aibc_mock_image_options "$<TARGET_FILE:aibc_mock_decoder>"
+)
+set_tests_properties(integration_mock_image_options PROPERTIES
+    LABELS "integration;abi"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
 function(aibc_add_conformance_plugin target thread_model)
     add_library(${target} MODULE plugins/conformance_plugin.cpp)
     target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/include")
@@ -225,6 +259,7 @@ endfunction()
 aibc_add_bad_plugin(aibc_test_short_table_plugin 1)
 aibc_add_bad_plugin(aibc_test_null_callback_plugin 2)
 aibc_add_bad_plugin(aibc_test_process_isolated_plugin 3)
+aibc_add_bad_plugin(aibc_test_unknown_capability_plugin 4)
 
 add_executable(aibc_plugin_conformance integration/test_plugin_conformance.cpp)
 target_link_libraries(aibc_plugin_conformance PRIVATE aibc)
@@ -239,6 +274,7 @@ add_test(NAME integration_plugin_conformance
             "$<TARGET_FILE:aibc_test_short_table_plugin>"
             "$<TARGET_FILE:aibc_test_null_callback_plugin>"
             "$<TARGET_FILE:aibc_test_process_isolated_plugin>"
+            "$<TARGET_FILE:aibc_test_unknown_capability_plugin>"
 )
 set_tests_properties(integration_plugin_conformance PROPERTIES
     LABELS "integration;abi;negative"

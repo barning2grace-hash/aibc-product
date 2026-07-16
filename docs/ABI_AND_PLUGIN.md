@@ -12,6 +12,20 @@
 - New minor versions append fields only.
 - Major ABI versions get new symbol prefixes.
 
+### 1.1 M1 image-option extension
+
+- `AIBC_ABI_VERSION` remains `0x00010000`; the SDK export set remains the frozen 18-symbol M0 set.
+- `aibc_v1_scan_options` retains its 16-byte M0 minimum prefix and appends `trace_level`,
+  `reserved0`, and an inline extensible `aibc_v1_region`.
+- Null or M0-sized options select the complete stored image. A present Region uses half-open stored
+  coordinates and is normalized by the Host before plugin routing.
+- Orientation is metadata only: the Host never rotates or copies pixels. Non-zero orientation is
+  routed only to plugins that report `AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA`.
+- `AIBC_TRACE_BASIC` reserves the stable numeric value for the next separately reviewed slice. It
+  is rejected in M1.3a; no trace structure, ownership behavior, or export is active yet.
+- Outer and nested `struct_size` values are validated at complete-field boundaries. Unknown,
+  well-formed Region tails are ignored; partial or overclaimed nested regions are rejected.
+
 Minimum public surface:
 - runtime create/release;
 - scanner create/release;

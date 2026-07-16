@@ -30,6 +30,7 @@ aibc_v1_status AIBC_CALL get_capability(aibc_v1_plugin_capability* output) {
     output->max_width = 16384;
     output->max_height = 16384;
     output->max_payload_bytes = 0;
+    output->flags = AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA;
     return AIBC_STATUS_OK;
 }
 

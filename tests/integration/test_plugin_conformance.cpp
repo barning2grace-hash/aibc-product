@@ -149,10 +149,14 @@ bool owned_results_and_global_limit(const std::string& plugin_path) {
         return false;
     }
     aibc_v1_runtime_release(runtime);
-    const std::uint8_t mode = 6;
-    const aibc_v1_image_plane plane{sizeof(plane), &mode, 1, 1};
-    const aibc_v1_image_view image{sizeof(image), 1, 1, AIBC_PIXEL_FORMAT_GRAY8, 0, &plane, 1};
-    const aibc_v1_scan_options options{sizeof(options), 0, 1, 0};
+    const std::array<std::uint8_t, 4> pixels = {0, 6, 0, 0};
+    const aibc_v1_image_plane plane{sizeof(plane), pixels.data(), pixels.size(), 2};
+    const aibc_v1_image_view image{sizeof(image),      2,      2, AIBC_PIXEL_FORMAT_GRAY8,
+                                   AIBC_ORIENTATION_0, &plane, 1};
+    aibc_v1_scan_options options{};
+    options.struct_size = sizeof(options);
+    options.max_results = 1;
+    options.region = {sizeof(options.region), 1, 0, 1, 1, 0};
     aibc_v1_result_set* results = nullptr;
     const auto status = aibc_v1_scanner_decode(scanner, &image, &options, nullptr, &results);
     aibc_v1_scanner_release(scanner);
@@ -183,7 +187,7 @@ bool owned_results_and_global_limit(const std::string& plugin_path) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 7) {
+    if (argc != 8) {
         return 1;
     }
     for (int index = 1; index < argc; ++index) {
@@ -196,7 +200,8 @@ int main(int argc, char** argv) {
     }
     if (!plugin_is_rejected(argv[4], AIBC_STATUS_UNSUPPORTED_ABI) ||
         !plugin_is_rejected(argv[5], AIBC_STATUS_UNSUPPORTED_ABI) ||
-        !plugin_is_rejected(argv[6], AIBC_STATUS_PLUGIN_ERROR)) {
+        !plugin_is_rejected(argv[6], AIBC_STATUS_PLUGIN_ERROR) ||
+        !plugin_is_rejected(argv[7], AIBC_STATUS_PLUGIN_ERROR)) {
         return 4;
     }
     if (!owned_results_and_global_limit(argv[1])) {
