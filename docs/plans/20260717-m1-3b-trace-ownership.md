@@ -193,13 +193,68 @@ the recovery point.
 ## Milestones
 
 - [x] Freeze the M1.3b public, ownership, timing, export, and test contract.
-- [ ] Implement the bounded internal recorder and integrate decode stages.
-- [ ] Add the C/C++ surface and exact 20-symbol controls.
-- [ ] Add ABI, ownership, boundary, concurrency, and regression tests.
-- [ ] Run all local quality gates, review the complete diff, and record Outcome.
-- [ ] Create the independent local M1.3b implementation checkpoint; do not push or release.
+- [x] Implement the bounded internal recorder and integrate decode stages.
+- [x] Add the C/C++ surface and exact 20-symbol controls.
+- [x] Add ABI, ownership, boundary, concurrency, and regression tests.
+- [x] Run all local quality gates, review the complete diff, and record Outcome.
+- [x] Create the independent local M1.3b implementation checkpoint; do not push or release.
 
 ## Outcome
 
-To be completed after implementation with exact commands, results, deviations, and remaining
-risks.
+M1.3b is complete. `AIBC_TRACE_BASIC` now records the five frozen Host stages into ResultSet-owned
+numeric storage, with one decode event per invoked plugin and a hard 64-event recorder cap. The
+default `AIBC_TRACE_NONE` path performs no trace reserve, append, or clock read. The C11 ABI and
+C++17 wrapper expose copied event values without pointers; the ABI version and plugin ABI remain
+unchanged. PE and ELF controls now contain exactly the two approved additions for 20 SDK exports,
+while the Mock plugin still exposes only `aibc_plugin_query`.
+
+The implementation adds deterministic clock/cap tests, C/C++ compile and runtime coverage,
+ResultSet lifetime and oversized-output canaries, invalid level/null/short/range negatives, exact
+event-order checks with and without a plugin, and concurrent trace checks for reentrant,
+instance-serial, and global-serial plugins. The frozen M0 clients and both M0/current plugin
+directions remain covered. A conformance fixture bug discovered by the new reentrant test was
+corrected: overlap is legal for `REENTRANT` and remains a failure for the two serial models.
+
+Final native validation used:
+
+```text
+cmd /c "call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 >nul && cmake --build build\msvc-debug --parallel 2"
+cmd /c "call C:\PROGRA~1\MICROS~4\2022\COMMUN~1\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64 >nul && cmake --build build\msvc-release --parallel 2"
+cmake --build build/mingw-debug --parallel 2
+cmake --build build/mingw-release --parallel 2
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-release --parallel 2
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build build/wsl-gcc-sanitized --parallel 2
+ctest --test-dir build/msvc-debug --output-on-failure --timeout 120
+ctest --test-dir build/msvc-release --output-on-failure --timeout 120
+ctest --test-dir build/mingw-debug --output-on-failure --timeout 120
+ctest --test-dir build/mingw-release --output-on-failure --timeout 120
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-release --output-on-failure --timeout 120
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-sanitized --output-on-failure --timeout 120
+```
+
+All six matrices passed 24/24 tests. The sanitized matrix reported no ASan or UBSan finding. The
+four Windows matrices also passed `integration_plugin_conformance --repeat until-fail:100` after
+the fixture correction. Every native suite includes the C11 and C++17 tests, all four M0
+compatibility directions, current and frozen ABI manifests, CLI schemas, malformed Worker input,
+plugin lifecycle/conformance, fuzz smoke, repository policy, and binary export checks.
+
+The unchanged MCP production service passed `npm run typecheck`, `npm run lint`, `npm run build`,
+`npm test`, and `npm run format:check`; the final test run passed 26/26. Two earlier full MCP runs
+exposed a test-fixture startup race: a 50 ms first-generation deadline could kill a cold Node child
+before it consumed the request and wrote the one-shot marker. That generation-isolation test now
+allows 500 ms for the deliberate first timeout; the separate 50 ms queue/deadline test and all
+behavioral assertions remain unchanged.
+
+Explicit `tools/check_exports.py` audits passed for MSVC, MinGW, and ELF: each SDK has exactly 20
+symbols and each Mock plugin exactly one. Clang-format 19.1.1 dry-run, repository policy,
+`git diff --check HEAD`, JSON parsing, complete diff review, and a per-file M0 checkpoint blob
+comparison passed. An initial MSVC Debug incremental run displayed RTC stack corruption around the
+plugin sink context; a full `--clean-first` rebuild removed the stale mixed-layout objects, after
+which the minimal M0 C client exited 0 and the complete Debug suite passed. No source-level memory
+fault reproduced, including under ASan+UBSan.
+
+No CLI/Worker/MCP protocol field, plugin ABI, fixture format, production dependency, image decoder,
+network behavior, or barcode algorithm was added. Linux Clang and remote GitHub Actions were not
+run locally. The implementation is recorded as an independent local checkpoint with message
+`feat: add bounded basic trace`; it was not pushed, tagged, published, or released. The next safe
+boundary is a separately frozen M1.4 protocol-propagation plan; it must not begin implicitly.

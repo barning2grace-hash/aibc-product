@@ -23,10 +23,17 @@ int main() {
               << "\"AIBC_ORIENTATION_270\":" << AIBC_ORIENTATION_270 << ','
               << "\"AIBC_TRACE_NONE\":" << AIBC_TRACE_NONE << ','
               << "\"AIBC_TRACE_BASIC\":" << AIBC_TRACE_BASIC << ','
+              << "\"AIBC_TRACE_STAGE_INPUT_VALIDATION\":" << AIBC_TRACE_STAGE_INPUT_VALIDATION
+              << ',' << "\"AIBC_TRACE_STAGE_REGION_NORMALIZATION\":"
+              << AIBC_TRACE_STAGE_REGION_NORMALIZATION << ','
+              << "\"AIBC_TRACE_STAGE_PLUGIN_ROUTING\":" << AIBC_TRACE_STAGE_PLUGIN_ROUTING << ','
+              << "\"AIBC_TRACE_STAGE_PLUGIN_DECODE\":" << AIBC_TRACE_STAGE_PLUGIN_DECODE << ','
+              << "\"AIBC_TRACE_STAGE_FINAL_STATUS\":" << AIBC_TRACE_STAGE_FINAL_STATUS << ','
               << "\"AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA\":"
               << AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA << ','
               << "\"AIBC_V1_REGION_MIN_SIZE\":" << AIBC_V1_REGION_MIN_SIZE << ','
-              << "\"AIBC_V1_SCAN_OPTIONS_MIN_SIZE\":" << AIBC_V1_SCAN_OPTIONS_MIN_SIZE
+              << "\"AIBC_V1_SCAN_OPTIONS_MIN_SIZE\":" << AIBC_V1_SCAN_OPTIONS_MIN_SIZE << ','
+              << "\"AIBC_V1_TRACE_EVENT_VIEW_MIN_SIZE\":" << AIBC_V1_TRACE_EVENT_VIEW_MIN_SIZE
               << "},\"layouts\":{"
               << "\"aibc_v1_region\":{\"sizeof\":" << sizeof(aibc_v1_region)
               << ",\"alignof\":" << alignof(aibc_v1_region)
@@ -44,6 +51,14 @@ int main() {
               << ",\"timeout_ms\":" << offsetof(aibc_v1_scan_options, timeout_ms)
               << ",\"trace_level\":" << offsetof(aibc_v1_scan_options, trace_level)
               << ",\"reserved0\":" << offsetof(aibc_v1_scan_options, reserved0)
-              << ",\"region\":" << offsetof(aibc_v1_scan_options, region) << "}}}}\n";
+              << ",\"region\":" << offsetof(aibc_v1_scan_options, region) << "}},"
+              << "\"aibc_v1_trace_event_view\":{\"sizeof\":" << sizeof(aibc_v1_trace_event_view)
+              << ",\"alignof\":" << alignof(aibc_v1_trace_event_view)
+              << ",\"offsetof\":{\"struct_size\":"
+              << offsetof(aibc_v1_trace_event_view, struct_size)
+              << ",\"stage\":" << offsetof(aibc_v1_trace_event_view, stage)
+              << ",\"status\":" << offsetof(aibc_v1_trace_event_view, status)
+              << ",\"flags\":" << offsetof(aibc_v1_trace_event_view, flags)
+              << ",\"duration_ns\":" << offsetof(aibc_v1_trace_event_view, duration_ns) << "}}}}\n";
     return 0;
 }

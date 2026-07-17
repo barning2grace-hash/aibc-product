@@ -54,7 +54,8 @@ test("WorkerManager isolates an exited worker generation before restart", async 
   const marker = path.join(temporary, "first-timeout");
   const manager = new WorkerManager(process.execPath, [fakeWorker, "timeout-once", marker]);
   try {
-    await assert.rejects(request(manager, "request-1", 50), WorkerDeadlineError);
+    // Allow a cold child to consume the first request before the fixture deliberately times out.
+    await assert.rejects(request(manager, "request-1", 500), WorkerDeadlineError);
     assert.equal((await request(manager, "request-2", 1000)).request_id, "request-2");
   } finally {
     await manager.close();

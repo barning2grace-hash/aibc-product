@@ -66,13 +66,27 @@ bool run_concurrently(std::vector<ScannerOwner>& scanners) {
     std::array<std::uint8_t, 1> pixels{};
     const aibc_v1_image_plane plane{sizeof(plane), pixels.data(), pixels.size(), 1};
     const aibc_v1_image_view image{sizeof(image), 1, 1, AIBC_PIXEL_FORMAT_GRAY8, 0, &plane, 1};
+    aibc_v1_scan_options options{};
+    options.struct_size = sizeof(options);
+    options.trace_level = AIBC_TRACE_BASIC;
     std::vector<aibc_v1_status> statuses(scanners.size(), AIBC_STATUS_INTERNAL_ERROR);
     std::vector<std::thread> threads;
     for (std::size_t index = 0; index < scanners.size(); ++index) {
         threads.emplace_back([&, index]() {
             aibc_v1_result_set* results = nullptr;
             statuses[index] =
-                aibc_v1_scanner_decode(scanners[index].value, &image, nullptr, nullptr, &results);
+                aibc_v1_scanner_decode(scanners[index].value, &image, &options, nullptr, &results);
+            std::size_t trace_count = 0;
+            aibc_v1_trace_event_view final_event{};
+            final_event.struct_size = sizeof(final_event);
+            if (statuses[index] != AIBC_STATUS_NO_SYMBOL || results == nullptr ||
+                aibc_v1_result_set_get_trace_count(results, &trace_count) != AIBC_STATUS_OK ||
+                trace_count != 5 ||
+                aibc_v1_result_set_get_trace_event(results, 4, &final_event) != AIBC_STATUS_OK ||
+                final_event.stage != AIBC_TRACE_STAGE_FINAL_STATUS ||
+                final_event.status != AIBC_STATUS_NO_SYMBOL) {
+                statuses[index] = AIBC_STATUS_INTERNAL_ERROR;
+            }
             aibc_v1_result_set_release(results);
         });
     }
@@ -207,21 +221,25 @@ int main(int argc, char** argv) {
     if (!owned_results_and_global_limit(argv[1])) {
         return 5;
     }
+    std::vector<ScannerOwner> reentrant_scanners;
+    if (!create_scanners(argv[1], 8, reentrant_scanners) || !run_concurrently(reentrant_scanners)) {
+        return 6;
+    }
     std::vector<ScannerOwner> instance_scanners;
     if (!create_scanners(argv[2], 8, instance_scanners) || !run_concurrently(instance_scanners)) {
-        return 6;
+        return 7;
     }
     std::vector<ScannerOwner> global_scanners_a;
     std::vector<ScannerOwner> global_scanners_b;
     if (!create_scanners(argv[3], 4, global_scanners_a) ||
         !create_scanners(argv[3], 4, global_scanners_b)) {
-        return 7;
+        return 8;
     }
     global_scanners_a.insert(global_scanners_a.end(),
                              std::make_move_iterator(global_scanners_b.begin()),
                              std::make_move_iterator(global_scanners_b.end()));
     if (!load_while_decoding(argv[3], global_scanners_a)) {
-        return 8;
+        return 9;
     }
     return 0;
 }

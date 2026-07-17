@@ -7,6 +7,8 @@ aibc_v1_get_version
 aibc_v1_result_set_get
 aibc_v1_result_set_get_diagnostic
 aibc_v1_result_set_get_diagnostic_count
+aibc_v1_result_set_get_trace_count
+aibc_v1_result_set_get_trace_event
 aibc_v1_result_set_release
 aibc_v1_result_set_size
 aibc_v1_runtime_create

@@ -33,6 +33,7 @@ add_library(aibc_core STATIC
     src/core/core.cpp
     src/core/image_foundations.cpp
     src/core/scan_options.cpp
+    src/core/trace.cpp
     src/core/workspace.cpp
     src/plugin_host/plugin_host.cpp
 )

@@ -176,6 +176,15 @@ aibc_apply_sanitizers(aibc_image_foundations)
 add_test(NAME unit_image_foundations COMMAND aibc_image_foundations)
 set_tests_properties(unit_image_foundations PROPERTIES LABELS "unit;negative;concurrency")
 
+add_executable(aibc_trace unit/test_trace.cpp)
+target_include_directories(aibc_trace PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(aibc_trace PRIVATE aibc_core)
+target_compile_features(aibc_trace PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_trace)
+aibc_apply_sanitizers(aibc_trace)
+add_test(NAME unit_trace COMMAND aibc_trace)
+set_tests_properties(unit_trace PROPERTIES LABELS "unit;negative")
+
 add_executable(aibc_image_foundations_fuzz_smoke
     unit/test_image_foundations_fuzz_smoke.cpp
     "${CMAKE_SOURCE_DIR}/fuzz/fuzz_image_foundations.cpp"
@@ -227,6 +236,19 @@ add_test(NAME integration_mock_image_options
 )
 set_tests_properties(integration_mock_image_options PROPERTIES
     LABELS "integration;abi"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
+)
+
+add_executable(aibc_trace_ownership integration/test_trace_ownership.cpp)
+target_link_libraries(aibc_trace_ownership PRIVATE aibc)
+target_compile_features(aibc_trace_ownership PRIVATE cxx_std_20)
+aibc_apply_warnings(aibc_trace_ownership)
+aibc_apply_sanitizers(aibc_trace_ownership)
+add_test(NAME integration_trace_ownership
+    COMMAND aibc_trace_ownership "$<TARGET_FILE:aibc_mock_decoder>"
+)
+set_tests_properties(integration_trace_ownership PROPERTIES
+    LABELS "integration;abi;negative"
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
 )
 

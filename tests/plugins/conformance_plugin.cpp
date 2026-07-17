@@ -174,9 +174,13 @@ aibc_v1_status AIBC_CALL decode(void* instance, const aibc_v1_image_view* image,
         std::atomic_signal_fence(std::memory_order_seq_cst);
     }
     g_active_calls.fetch_sub(1, std::memory_order_acq_rel);
-    return previous == 0 && !g_lifecycle_violation.load(std::memory_order_acquire)
-               ? AIBC_STATUS_NO_SYMBOL
-               : AIBC_STATUS_PLUGIN_ERROR;
+    if constexpr (AIBC_TEST_THREAD_MODEL == AIBC_THREAD_MODEL_REENTRANT) {
+        return AIBC_STATUS_NO_SYMBOL;
+    } else {
+        return previous == 0 && !g_lifecycle_violation.load(std::memory_order_acquire)
+                   ? AIBC_STATUS_NO_SYMBOL
+                   : AIBC_STATUS_PLUGIN_ERROR;
+    }
 }
 
 aibc_v1_status AIBC_CALL reset(void* instance) {

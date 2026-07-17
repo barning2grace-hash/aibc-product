@@ -243,9 +243,13 @@ int main() {
     }
     scan_options.struct_size =
         offsetof(aibc_v1_scan_options, trace_level) + sizeof(scan_options.trace_level);
+    if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
+        return 26;
+    }
+    scan_options.trace_level = 2;
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
-        return 26;
+        return 27;
     }
     scan_options.trace_level = AIBC_TRACE_NONE;
     scan_options.reserved0 = 1;
@@ -254,14 +258,14 @@ int main() {
          ++size) {
         scan_options.struct_size = size;
         if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
-            return 27;
+            return 28;
         }
     }
     scan_options.struct_size =
         offsetof(aibc_v1_scan_options, reserved0) + sizeof(scan_options.reserved0);
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
-        return 28;
+        return 29;
     }
     scan_options.reserved0 = 0;
     scan_options.region.struct_size = AIBC_V1_REGION_MIN_SIZE - 1;
@@ -270,40 +274,40 @@ int main() {
          ++size) {
         scan_options.struct_size = size;
         if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
-            return 29;
+            return 30;
         }
     }
     scan_options.struct_size =
         offsetof(aibc_v1_scan_options, region) + sizeof(scan_options.region.struct_size);
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
-        return 30;
+        return 31;
     }
     scan_options.region.struct_size = 0;
     if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
-        return 31;
+        return 32;
     }
     scan_options.region.struct_size = AIBC_V1_REGION_MIN_SIZE;
     scan_options.struct_size = sizeof(scan_options) - 1;
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
-        return 32;
+        return 33;
     }
     scan_options.struct_size = sizeof(scan_options);
     scan_options.region = {sizeof(scan_options.region), 1, 1, 1, 1, 0};
     if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
-        return 33;
+        return 34;
     }
     scan_options.region.flags = 1;
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
-        return 34;
+        return 35;
     }
     scan_options.region.flags = 0;
     scan_options.region.x = std::numeric_limits<std::uint32_t>::max();
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_LIMIT_EXCEEDED)) {
-        return 35;
+        return 36;
     }
 
     struct ExtendedScanOptions {
@@ -315,7 +319,7 @@ int main() {
     extended_scan.base.region = {
         sizeof(aibc_v1_region) + sizeof(extended_scan.region_tail), 0, 0, 2, 2, 0};
     if (!expect_owned_no_symbol(scanner, image, &extended_scan.base)) {
-        return 36;
+        return 37;
     }
 
     aibc_v1_cancel_token* token = nullptr;
@@ -324,13 +328,13 @@ int main() {
         !expect(aibc_v1_scanner_decode(scanner, &image, nullptr, token, &results),
                 AIBC_STATUS_CANCELLED) ||
         results != nullptr || !expect(aibc_v1_cancel_token_reset(token), AIBC_STATUS_OK)) {
-        return 37;
+        return 38;
     }
     aibc_v1_cancel_token_release(token);
 
     if (aibc_v1_runtime_create(nullptr, nullptr) != AIBC_STATUS_INVALID_ARGUMENT ||
         last_error() != "missing runtime output") {
-        return 38;
+        return 39;
     }
     std::atomic_bool thread_local_ok{false};
     std::thread error_thread([&]() {
@@ -343,7 +347,7 @@ int main() {
     error_thread.join();
     if (!thread_local_ok.load(std::memory_order_acquire) ||
         last_error() != "missing runtime output") {
-        return 39;
+        return 40;
     }
 
     aibc_v1_scanner_release(scanner);

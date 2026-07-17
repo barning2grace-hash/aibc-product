@@ -391,7 +391,7 @@ later protocol milestones must not be pulled into its diff.
 - [x] Checked plane/ROI/orientation normalization and call-local workspace with unit tests.
 - [x] M1.3a additive public image options, C++ wrapper, Mock/plugin routing, and M0 compatibility.
 - [x] M1.3b public/ownership/timing/export contract gate.
-- [ ] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
+- [x] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
 - [ ] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
 - [ ] MCP input/output propagation, fake-worker integration, and security/root regression tests.
 - [ ] Full native/MCP/sanitizer/fuzz/policy validation, independent reviews, diff audit, and Outcome.
@@ -619,3 +619,18 @@ This contract gate changes documentation only. It does not enable `AIBC_TRACE_BA
 public header, production source, export control, plugin, CLI, Worker, MCP, schema, fixture,
 dependency, product version, image decoder, or barcode algorithm. The M1.3a checkpoint `df45007`
 remains the rollback anchor for the separately reviewed implementation.
+
+### M1.3b completed on 2026-07-17
+
+The focused Outcome in `docs/plans/20260717-m1-3b-trace-ownership.md` records the implementation,
+exact commands, observed failures, fixes, validation, and limitations. Basic trace is now a
+bounded, pointer-free, ResultSet-owned numeric record exposed through the C11 ABI and C++17 wrapper.
+The SDK surface increased by only the two frozen accessors to exactly 20 exports; the ABI version,
+plugin table, sole plugin export, CLI, Worker, MCP protocol, dependencies, fixtures, and barcode
+behavior did not change.
+
+All six local native matrices passed 24/24, including the WSL GCC ASan+UBSan matrix, and the MCP
+suite passed 26/26 after removing a cold-start race from its generation-isolation fixture without
+relaxing the independent queue/deadline assertion. Explicit MSVC, MinGW, and ELF audits confirmed
+20 SDK exports and one Mock-plugin export. No push, tag, publish, or release was performed. M1.4
+remains gated on a separate reviewed execution plan.

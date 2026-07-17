@@ -35,7 +35,7 @@ int main() {
                                    AIBC_ORIENTATION_180, &plane, 1};
     aibc::ResultSet results;
     aibc::ScanOptions options;
-    options.max_results(1).region(aibc::Region{0, 0, 1, 1});
+    options.max_results(1).region(aibc::Region{0, 0, 1, 1}).trace_level(AIBC_TRACE_BASIC);
     if (scanner.decode(image, results, options) != AIBC_STATUS_NO_SYMBOL) {
         return 4;
     }
@@ -43,11 +43,19 @@ int main() {
     if (moved_results.native_handle() == nullptr) {
         return 5;
     }
+    std::size_t trace_count = 0;
+    aibc::TraceEvent final_event;
+    if (moved_results.trace_count(trace_count) != AIBC_STATUS_OK || trace_count != 4 ||
+        moved_results.trace_event(3, final_event) != AIBC_STATUS_OK ||
+        final_event.stage() != AIBC_TRACE_STAGE_FINAL_STATUS ||
+        final_event.status() != AIBC_STATUS_NO_SYMBOL || final_event.flags() != 0) {
+        return 6;
+    }
     moved_results.reset(moved_results.native_handle());
     aibc::CancelToken token;
     if (aibc::CancelToken::create(token) != AIBC_STATUS_OK || token.request() != AIBC_STATUS_OK ||
         token.clear() != AIBC_STATUS_OK) {
-        return 6;
+        return 7;
     }
     token.reset(token.native_handle());
     return 0;

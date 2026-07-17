@@ -26,6 +26,21 @@
 - Outer and nested `struct_size` values are validated at complete-field boundaries. Unknown,
   well-formed Region tails are ignored; partial or overclaimed nested regions are rejected.
 
+### 1.2 M1 basic trace extension
+
+- `AIBC_TRACE_BASIC` records only Host-generated numeric events for input acceptance, region
+  normalization, plugin routing, each invoked plugin decode, and final status.
+- Events contain a stable numeric stage, status, zero flags, and an informational monotonic
+  duration. They contain no pointers, payload, pixels, paths, caller/plugin strings, hashes,
+  addresses, thread IDs, or wall-clock timestamps.
+- A trace contains at most 64 events. `AIBC_TRACE_NONE` performs no trace allocation or clock read.
+- Trace storage is owned by ResultSet and survives Runtime, Scanner, plugin, input, and call-local
+  workspace teardown. Accessors copy pointer-free event values into caller-provided structures.
+- The SDK exports exactly 20 symbols after adding `aibc_v1_result_set_get_trace_count` and
+  `aibc_v1_result_set_get_trace_event`. `AIBC_ABI_VERSION` and the plugin ABI remain unchanged.
+- Failed decode calls retain the null-result contract; any partial internal trace is destroyed and
+  cannot be observed.
+
 Minimum public surface:
 - runtime create/release;
 - scanner create/release;

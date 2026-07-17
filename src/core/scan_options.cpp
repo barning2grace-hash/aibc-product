@@ -49,7 +49,8 @@ aibc_v1_status parse_scan_options(const aibc_v1_scan_options* options,
     constexpr auto trace_offset = offsetof(aibc_v1_scan_options, trace_level);
     if (field_present(options->struct_size, trace_offset, sizeof(aibc_v1_trace_level))) {
         out_options.trace_level = read_field<aibc_v1_trace_level>(options, trace_offset);
-        if (out_options.trace_level != AIBC_TRACE_NONE) {
+        if (out_options.trace_level != AIBC_TRACE_NONE &&
+            out_options.trace_level != AIBC_TRACE_BASIC) {
             return AIBC_STATUS_INVALID_ARGUMENT;
         }
     }

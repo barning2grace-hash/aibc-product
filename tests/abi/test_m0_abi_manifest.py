@@ -97,7 +97,12 @@ def main() -> int:
         raise ValueError("manifest SDK exports must be unique")
     if not isinstance(plugin_exports, list) or plugin_exports != ["aibc_plugin_query"]:
         raise ValueError("manifest must contain only aibc_plugin_query for the plugin")
-    require_equal("SDK export allowlist", read_allowlist(args.sdk_allow), sdk_exports)
+    current_sdk_exports = read_allowlist(args.sdk_allow)
+    if len(current_sdk_exports) != len(set(current_sdk_exports)):
+        raise ValueError("current SDK export allowlist must remain unique")
+    missing_m0_exports = [name for name in sdk_exports if name not in current_sdk_exports]
+    if missing_m0_exports:
+        raise ValueError(f"current SDK is missing frozen M0 exports: {missing_m0_exports!r}")
     require_equal("plugin export allowlist", read_allowlist(args.plugin_allow), plugin_exports)
 
     completed = subprocess.run(

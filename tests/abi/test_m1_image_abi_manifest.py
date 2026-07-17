@@ -53,10 +53,14 @@ def main() -> int:
 
     sdk_exports = read_allowlist(args.sdk_allow)
     plugin_exports = read_allowlist(args.plugin_allow)
-    if len(sdk_exports) != manifest.get("sdk_export_count") or len(set(sdk_exports)) != 18:
-        raise ValueError("SDK must retain exactly 18 unique exports")
-    if sdk_exports != m0_manifest.get("sdk_exports"):
-        raise ValueError("SDK export set differs from the frozen M0 manifest")
+    if len(sdk_exports) != manifest.get("sdk_export_count") or len(set(sdk_exports)) != 20:
+        raise ValueError("SDK must expose exactly 20 unique exports")
+    m0_exports = m0_manifest.get("sdk_exports")
+    if not isinstance(m0_exports, list) or any(name not in sdk_exports for name in m0_exports):
+        raise ValueError("SDK no longer contains every frozen M0 export")
+    added_exports = [name for name in sdk_exports if name not in m0_exports]
+    if added_exports != manifest.get("sdk_exports_added"):
+        raise ValueError("SDK export delta must contain only the two trace accessors")
     if plugin_exports != manifest.get("plugin_exports") or plugin_exports != m0_manifest.get(
         "plugin_exports"
     ):
