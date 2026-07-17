@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/aibc/schemas/native/worker-request.v1.1.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol_version", "request_id", "method"],
+      "properties": {
+        "protocol_version": { "const": "1.1" },
+        "request_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+        "method": { "enum": ["capabilities", "shutdown"] }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol_version", "request_id", "method", "input_path"],
+      "properties": {
+        "protocol_version": { "const": "1.1" },
+        "request_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+        "method": { "const": "decode" },
+        "input_path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "max_symbols": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "deadline_ms": { "type": "integer", "minimum": 0, "maximum": 120000 },
+        "roi_x": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "roi_y": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "roi_width": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "roi_height": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "orientation_degrees": { "enum": [0, 90, 180, 270] },
+        "trace": { "enum": ["none", "basic"] }
+      },
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              { "required": ["roi_x"] },
+              { "required": ["roi_y"] },
+              { "required": ["roi_width"] },
+              { "required": ["roi_height"] }
+            ]
+          },
+          "then": { "required": ["roi_x", "roi_y", "roi_width", "roi_height"] }
+        }
+      ]
+    }
+  ]
+}

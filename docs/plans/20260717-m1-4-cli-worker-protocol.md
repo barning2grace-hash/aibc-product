@@ -162,13 +162,79 @@ remains the recovery point.
 ## Milestones
 
 - [x] Freeze CLI syntax, schema 1.1, Worker negotiation, compatibility, and test contracts.
-- [ ] Implement revisioned response serialization and strict native schemas.
-- [ ] Implement CLI options and Worker protocol 1.1 while preserving protocol 1.0.
-- [ ] Add CLI/Worker schema, boundary, recovery, and corpus tests.
-- [ ] Run all local quality gates, review the complete diff, and record Outcome.
-- [ ] Create an independent local M1.4 implementation checkpoint; do not push or release.
+- [x] Implement revisioned response serialization and strict native schemas.
+- [x] Implement CLI options and Worker protocol 1.1 while preserving protocol 1.0.
+- [x] Add CLI/Worker schema, boundary, recovery, and corpus tests.
+- [x] Run all local quality gates, review the complete diff, and record Outcome.
+- [x] Create an independent local M1.4 implementation checkpoint; do not push or release.
 
 ## Outcome
 
-To be completed after implementation with exact commands, results, deviations, remaining risks,
-and the next safe requirement boundary.
+### M1.4 completed on 2026-07-17
+
+The native application slice of `M1-007` is complete. CLI capabilities and decode now emit strict
+schema 1.1. `aibc decode` accepts the frozen single-use Region, orientation, and trace options and
+passes them only through the public C ABI. Self-test remains schema 1.0. The long-lived Worker now
+accepts both protocol 1.0 and 1.1: 1.0 retains its original field set and response shape, while 1.1
+adds only the six frozen flat option fields and returns matching 1.1 envelopes and native results.
+Basic trace JSON is numeric, ResultSet-owned, capped by the C ABI at 64 events, and its duration is
+saturated at JavaScript's maximum safe integer without modifying the native value.
+
+Four separate Draft 2020-12 schema 1.1 documents were added without widening any 1.0 schema. The
+CLI integration test now byte-checks protocol-pure one-line stdout and validates defaults, combined
+options, semantic and syntactic Region failures, orientation, trace, exit codes, and schema 1.0
+self-test compatibility. The Worker negative test validates both response revisions and their nested
+native results in one process, including complete/partial/overflow Region, all four orientations,
+trace none/basic, revision fallback, duplicate/unknown/malformed input, 64 KiB boundaries, recovery,
+root and symlink escape, EOF, shutdown, and broken pipe. Three owned protocol 1.1 fuzz seeds cover
+capabilities, a full decode request, and partial Region.
+
+Final native validation used:
+
+```text
+& cmd.exe /d /s /c '"C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul && cmake --build build/msvc-debug --config Debug --parallel'
+& cmd.exe /d /s /c '"C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul && cmake --build build/msvc-release --config Release --parallel'
+cmake --build build/mingw-debug --parallel
+cmake --build build/mingw-release --parallel
+wsl.exe -- bash -lc '/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build /mnt/d/work/aibc_codex_bootstrap/product/build/wsl-gcc-release --parallel'
+wsl.exe -- bash -lc '/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build /mnt/d/work/aibc_codex_bootstrap/product/build/wsl-gcc-sanitized --parallel'
+ctest --test-dir build/msvc-debug -C Debug --output-on-failure
+ctest --test-dir build/msvc-release -C Release --output-on-failure
+ctest --test-dir build/mingw-debug --output-on-failure
+ctest --test-dir build/mingw-release --output-on-failure
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-release --output-on-failure --timeout 120
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-sanitized --output-on-failure --timeout 120
+```
+
+All six matrices passed 24/24. The sanitizer matrix reported no ASan or UBSan finding. Each of the
+four Windows configurations also passed
+`ctest --test-dir <build> -R integration_plugin_conformance --repeat until-fail:100
+--output-on-failure`. The unchanged MCP service passed `npm run typecheck`, `npm run lint`,
+`npm test` (26/26, including its build), and `npm run format:check`.
+
+Explicit `tools/check_exports.py` runs passed for MSVC, MinGW, and ELF: every SDK binary has exactly
+20 allowlisted symbols and every Mock plugin has only `aibc_plugin_query`. The final checks also
+passed `python tools/check_policy.py --root .`, Clang-format 19.1.1 dry-run over 51 authored C/C++
+files, `git diff --check HEAD`, Draft 2020-12 meta-validation of all nine native schemas, the
+four-file M0 checkpoint blob comparison, and a no-change guard over `include/`, `plugins/`,
+`exports/`, and `services/`. Old Release and new Debug Workers produced three byte-identical 1.0
+lines for capabilities, a decode source error, and shutdown.
+
+One initial MSVC Debug build was invoked outside the Visual Studio developer environment and failed
+with `C1083` for missing `stddef.h`; a first attempted `cmd.exe` wrapper was also misquoted and did
+not launch `VsDevCmd.bat`. The correctly quoted developer-environment build then passed, followed by
+all complete suites. These were command-environment failures, not source failures.
+
+### Deviations, limits, and next boundary
+
+There was no public or plugin ABI, export, dependency, fixture, MCP production/schema, image-file,
+network, or barcode-algorithm change. Worker `deadline_ms` retains its existing bounded validation;
+native timeout simulation and asynchronous cancellation remain non-goals. Linux Clang and remote
+GitHub Actions were not run locally. The implementation checkpoint uses message
+`feat: add CLI and Worker protocol 1.1`; it is not pushed, tagged, published, or released.
+
+The next safe task is a separate M1.5 execution plan for the remaining MCP portion of `M1-007`:
+strict MCP Region/orientation/trace input and 1.1 result validation over the bundled Worker. It must
+retain root intersection, pre-spawn rejection, structured untrusted payload handling, and the
+existing 1.0 compatibility fixtures. It must not add new source types, networking, image decoding,
+or barcode algorithms.

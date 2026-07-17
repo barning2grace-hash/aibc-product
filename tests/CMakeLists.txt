@@ -316,6 +316,7 @@ add_test(NAME negative_worker_protocol
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/negative/test_worker_protocol.py"
             --worker "$<TARGET_FILE:aibc_worker>"
             --plugin "$<TARGET_FILE:aibc_mock_decoder>"
+            --schema-root "${CMAKE_SOURCE_DIR}/schemas/native"
 )
 set_tests_properties(negative_worker_protocol PROPERTIES LABELS "negative;integration")
 

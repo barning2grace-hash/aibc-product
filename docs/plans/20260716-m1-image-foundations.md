@@ -392,7 +392,7 @@ later protocol milestones must not be pulled into its diff.
 - [x] M1.3a additive public image options, C++ wrapper, Mock/plugin routing, and M0 compatibility.
 - [x] M1.3b public/ownership/timing/export contract gate.
 - [x] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
-- [ ] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
+- [x] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
 - [ ] MCP input/output propagation, fake-worker integration, and security/root regression tests.
 - [ ] Full native/MCP/sanitizer/fuzz/policy validation, independent reviews, diff audit, and Outcome.
 
@@ -647,3 +647,17 @@ slice and continue using Worker protocol 1.0.
 This gate changes documentation only. It does not modify production code, public/plugin ABI,
 exports, schemas, fixtures, dependencies, product version, MCP behavior, image decoding, network
 behavior, or barcode algorithms. The M1.3b checkpoint `c65f487` remains the rollback anchor.
+
+### M1.4 completed on 2026-07-17
+
+The focused Outcome in `docs/plans/20260717-m1-4-cli-worker-protocol.md` records the implementation,
+observed command-environment failures, exact validation commands, and remaining limits. CLI
+capabilities/decode now use schema 1.1 and expose the frozen Region, orientation, and basic-trace
+options. Worker protocol 1.0 remains byte-shape compatible, while protocol 1.1 carries the same
+options as bounded flat scalars and validates every response against revision-specific schemas.
+
+All six local native matrices passed 24/24, including GCC ASan+UBSan, the unchanged MCP regression
+passed 26/26, and explicit MSVC/MinGW/ELF audits retained exactly 20 SDK exports and one Mock-plugin
+export. Public/plugin ABI, exports, dependencies, fixtures, MCP production behavior, image decoding,
+network behavior, and barcode behavior did not change. The next safe boundary is a separately
+planned M1.5 MCP 1.1 propagation slice; no push, tag, publish, or release was performed.

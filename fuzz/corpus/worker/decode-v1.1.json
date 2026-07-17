@@ -1,0 +1,1 @@
+{"protocol_version":"1.1","request_id":"fuzz-v11-decode","method":"decode","input_path":"fixture.aibcgray8","roi_x":0,"roi_y":0,"roi_width":1,"roi_height":1,"orientation_degrees":270,"trace":"basic"}
