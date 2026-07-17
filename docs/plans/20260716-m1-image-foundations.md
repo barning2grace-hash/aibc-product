@@ -661,3 +661,16 @@ passed 26/26, and explicit MSVC/MinGW/ELF audits retained exactly 20 SDK exports
 export. Public/plugin ABI, exports, dependencies, fixtures, MCP production behavior, image decoding,
 network behavior, and barcode behavior did not change. The next safe boundary is a separately
 planned M1.5 MCP 1.1 propagation slice; no push, tag, publish, or release was performed.
+
+### M1.5 contract gate completed on 2026-07-17
+
+The focused plan `docs/plans/20260717-m1-5-mcp-protocol.md` freezes the remaining MCP portion of
+`M1-007` before service or schema changes. It defines three independent MCP schema 1.1 documents,
+strict nested Region/orientation/trace inputs, exact flattening to Worker protocol 1.1, revision-aware
+WorkerManager matching, adapter-generated 1.1 failures, bounded numeric trace output, and expanded
+fake-Worker/security/negative tests.
+
+The existing MCP v1.0 and Worker 1.0 schemas remain unchanged compatibility fixtures. This gate
+changes documentation only; it does not modify production code, native/public/plugin ABI, exports,
+dependencies, fixtures, source authority, image decoding, network behavior, or barcode algorithms.
+The M1.4 checkpoint `f729a8b` remains the rollback anchor.
