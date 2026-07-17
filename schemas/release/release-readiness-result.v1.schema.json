@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aibc.invalid/schemas/release/release-readiness-result.v1.schema.json",
+  "title": "AIBC release readiness result v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "product",
+    "blockers",
+    "license",
+    "sbom",
+    "profiles",
+    "error_code"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "status": { "enum": ["ready", "blocked", "error"] },
+    "product": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version", "abi_version"],
+          "properties": {
+            "name": { "const": "aibc" },
+            "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+            "abi_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }
+          }
+        }
+      ]
+    },
+    "blockers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "scope"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" },
+          "scope": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      }
+    },
+    "license": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": { "status": { "enum": ["missing", "approved"] } }
+        }
+      ]
+    },
+    "sbom": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "input_count", "direct_dependency_count"],
+          "properties": {
+            "status": { "enum": ["not_generated", "generated"] },
+            "input_count": { "type": "integer", "minimum": 1 },
+            "direct_dependency_count": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "profiles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "content_checked", "content_valid"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "status": { "enum": ["ready", "blocked"] },
+          "content_checked": { "type": "boolean" },
+          "content_valid": { "type": "boolean" }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "status": { "const": "ready" } } },
+            "then": {
+              "properties": {
+                "content_checked": { "const": true },
+                "content_valid": { "const": true }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "content_valid": { "const": true } } },
+            "then": { "properties": { "content_checked": { "const": true } } }
+          }
+        ]
+      }
+    },
+    "error_code": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "error" } } },
+      "then": {
+        "properties": {
+          "product": { "type": "null" },
+          "blockers": { "maxItems": 0 },
+          "license": { "type": "null" },
+          "sbom": { "type": "null" },
+          "profiles": { "maxItems": 0 },
+          "error_code": { "type": "string" }
+        }
+      },
+      "else": {
+        "properties": {
+          "product": { "type": "object" },
+          "license": { "type": "object" },
+          "sbom": { "type": "object" },
+          "profiles": { "minItems": 3 },
+          "error_code": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "ready" } } },
+      "then": {
+        "properties": {
+          "blockers": { "maxItems": 0 },
+          "profiles": {
+            "items": {
+              "properties": {
+                "status": { "const": "ready" },
+                "content_checked": { "const": true },
+                "content_valid": { "const": true }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "properties": { "blockers": { "minItems": 1 } } }
+    }
+  ]
+}

@@ -56,3 +56,7 @@ aibc-product/
 ```
 
 Production native core must not depend on `services/`.
+
+M1.9 adds `packaging/release-policy.v1.json` as the repository-owned release-readiness contract and
+`schemas/release/` as its policy/result schema namespace. `packaging/` contains policy only; it is
+not an archive output directory and must not contain generated release artifacts.

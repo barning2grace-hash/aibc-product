@@ -64,6 +64,54 @@ def manifest(
     return json.loads(output.read_text(encoding="utf-8"))
 
 
+def validate_release_content(
+    python: str,
+    tool: pathlib.Path,
+    source_dir: pathlib.Path,
+    policy: pathlib.Path,
+    manifest_path: pathlib.Path,
+    profile_id: str,
+) -> None:
+    result = subprocess.run(
+        [
+            python,
+            "-B",
+            str(tool),
+            "--root",
+            str(source_dir),
+            "--policy",
+            str(policy),
+            "--install-manifest",
+            str(manifest_path),
+            "--profile",
+            profile_id,
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    require(result.returncode == 2, f"unexpected readiness exit: {result.returncode}")
+    require(result.stderr == "", "readiness checker wrote unexpected stderr")
+    require(result.stdout.count("\n") == 1, "readiness checker did not emit one JSON line")
+    document = json.loads(result.stdout)
+    require(document.get("status") == "blocked", "staged content was incorrectly release-ready")
+    package_blockers = [
+        item
+        for item in document.get("blockers", [])
+        if str(item.get("code", "")).startswith("PACKAGE_")
+        and item.get("scope") == profile_id
+    ]
+    require(not package_blockers, f"staged content failed release policy: {package_blockers}")
+    profile = next(
+        (item for item in document.get("profiles", []) if item.get("id") == profile_id),
+        None,
+    )
+    require(profile is not None, "readiness result omitted the selected profile")
+    require(profile.get("content_checked") is True, "staged content was not marked checked")
+    require(profile.get("content_valid") is True, "staged content was not marked valid")
+
+
 def find_unique(root: pathlib.Path, name: str) -> pathlib.Path:
     matches = [path for path in root.rglob(name) if path.is_file()]
     require(len(matches) == 1, f"expected one {name}, found {len(matches)}")
@@ -145,6 +193,9 @@ def main() -> int:
     parser.add_argument("--consumer-source", required=True, type=pathlib.Path)
     parser.add_argument("--work-dir", required=True, type=pathlib.Path)
     parser.add_argument("--manifest-tool", required=True, type=pathlib.Path)
+    parser.add_argument("--readiness-tool", required=True, type=pathlib.Path)
+    parser.add_argument("--release-policy", required=True, type=pathlib.Path)
+    parser.add_argument("--release-profile", required=True)
     parser.add_argument("--generator", required=True)
     parser.add_argument("--generator-platform", default="")
     parser.add_argument("--generator-toolset", default="")
@@ -160,9 +211,15 @@ def main() -> int:
     source_dir = args.source_dir.resolve(strict=True)
     consumer_source = args.consumer_source.resolve(strict=True)
     manifest_tool = args.manifest_tool.resolve(strict=True)
+    readiness_tool = args.readiness_tool.resolve(strict=True)
+    release_policy = args.release_policy.resolve(strict=True)
     work_dir = args.work_dir.resolve(strict=False)
     reset_work_dir(work_dir, build_dir)
-    config = args.config or args.build_type or "Release"
+    explicit_config = args.config or args.build_type
+    config = explicit_config or "Release"
+    is_release_candidate = (
+        explicit_config is not None and explicit_config.casefold() == "release"
+    )
 
     stage_a = work_dir / "stage-a"
     stage_b = work_dir / "stage-b"
@@ -184,6 +241,16 @@ def main() -> int:
     first = manifest(args.python, manifest_tool, stage_a, first_path)
     second = manifest(args.python, manifest_tool, stage_b, second_path)
     require(first == second, "two staged installs produced different manifests")
+    if is_release_candidate:
+        require(args.release_profile != "", "unsupported release-policy target")
+        validate_release_content(
+            args.python,
+            readiness_tool,
+            source_dir,
+            release_policy,
+            first_path,
+            args.release_profile,
+        )
 
     paths = {str(entry["path"]) for entry in first["files"]}
     required_suffixes = {
@@ -192,6 +259,9 @@ def main() -> int:
         "include/aibc/aibc_plugin.h",
         "include/aibc/aibc_version.h",
         "share/aibc/schemas/native/worker-request.v1.1.schema.json",
+        "share/aibc/schemas/release/release-policy.v1.schema.json",
+        "share/aibc/schemas/release/release-readiness-result.v1.schema.json",
+        "share/doc/aibc/PACKAGING_AND_LICENSE_READINESS.md",
         "share/doc/aibc/README.md",
         "share/doc/aibc/THIRD_PARTY_NOTICES.md",
     }

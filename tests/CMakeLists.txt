@@ -344,6 +344,17 @@ add_test(NAME integration_release_metadata
 set_tests_properties(integration_release_metadata PROPERTIES LABELS "integration;release")
 
 if(NOT AIBC_ENABLE_ASAN AND NOT AIBC_ENABLE_UBSAN)
+    set(AIBC_RELEASE_PROFILE "")
+    if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND
+       CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
+        if(MSVC)
+            set(AIBC_RELEASE_PROFILE "windows-msvc-x86_64")
+        elseif(MINGW)
+            set(AIBC_RELEASE_PROFILE "windows-mingw-x86_64")
+        elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            set(AIBC_RELEASE_PROFILE "linux-x86_64")
+        endif()
+    endif()
     set(AIBC_INSTALL_TEST_ARGUMENTS
         --cmake "${CMAKE_COMMAND}"
         --python "${Python3_EXECUTABLE}"
@@ -352,6 +363,9 @@ if(NOT AIBC_ENABLE_ASAN AND NOT AIBC_ENABLE_UBSAN)
         --consumer-source "${CMAKE_CURRENT_SOURCE_DIR}/package"
         --work-dir "${CMAKE_CURRENT_BINARY_DIR}/install-tree-$<CONFIG>"
         --manifest-tool "${CMAKE_SOURCE_DIR}/tools/create_install_manifest.py"
+        --readiness-tool "${CMAKE_SOURCE_DIR}/tools/check_release_readiness.py"
+        --release-policy "${CMAKE_SOURCE_DIR}/packaging/release-policy.v1.json"
+        "--release-profile=${AIBC_RELEASE_PROFILE}"
         --generator "${CMAKE_GENERATOR}"
         --config "$<CONFIG>"
         --bindir "${CMAKE_INSTALL_BINDIR}"
@@ -390,6 +404,20 @@ add_test(NAME policy_repository
             --root "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(policy_repository PROPERTIES LABELS "policy")
+
+add_test(NAME policy_release_readiness
+    COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tools/test_check_release_readiness.py"
+            --checker "${CMAKE_SOURCE_DIR}/tools/check_release_readiness.py"
+            --root "${CMAKE_SOURCE_DIR}"
+            --policy "${CMAKE_SOURCE_DIR}/packaging/release-policy.v1.json"
+            --policy-schema "${CMAKE_SOURCE_DIR}/schemas/release/release-policy.v1.schema.json"
+            --result-schema "${CMAKE_SOURCE_DIR}/schemas/release/release-readiness-result.v1.schema.json"
+)
+set_tests_properties(policy_release_readiness PROPERTIES
+    LABELS "policy;release;negative"
+    TIMEOUT 60
+)
 
 add_test(NAME policy_secret_matcher
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_check_policy.py"

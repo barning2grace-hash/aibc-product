@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aibc.invalid/schemas/release/release-policy.v1.schema.json",
+  "title": "AIBC release policy v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schema_version",
+    "product",
+    "license",
+    "sbom",
+    "evidence",
+    "common_required_paths",
+    "common_forbidden_prefixes",
+    "profiles"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "../schemas/release/release-policy.v1.schema.json"
+    },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "abi_version"],
+      "properties": {
+        "name": { "const": "aibc" },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "abi_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }
+      }
+    },
+    "license": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "license_file",
+            "license_sha256",
+            "approval_file",
+            "license_spdx_expression"
+          ],
+          "properties": {
+            "status": { "const": "missing" },
+            "license_file": { "type": "null" },
+            "license_sha256": { "type": "null" },
+            "approval_file": { "type": "null" },
+            "license_spdx_expression": { "type": "null" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "license_file",
+            "license_sha256",
+            "approval_file",
+            "license_spdx_expression"
+          ],
+          "properties": {
+            "status": { "const": "approved" },
+            "license_file": { "$ref": "#/$defs/repository_path" },
+            "license_sha256": { "$ref": "#/$defs/sha256" },
+            "approval_file": { "$ref": "#/$defs/repository_path" },
+            "license_spdx_expression": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9.+() -]+$"
+            }
+          }
+        }
+      ]
+    },
+    "sbom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "format",
+        "artifact_file",
+        "artifact_sha256",
+        "inputs",
+        "native_production_dependencies",
+        "mcp_direct_dependencies"
+      ],
+      "properties": {
+        "status": { "enum": ["not_generated", "generated"] },
+        "format": { "const": "spdx-json-2.3" },
+        "artifact_file": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/repository_path" }]
+        },
+        "artifact_sha256": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }]
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/repository_path" }
+        },
+        "native_production_dependencies": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "mcp_direct_dependencies": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/dependency" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "not_generated" } } },
+          "then": {
+            "properties": {
+              "artifact_file": { "type": "null" },
+              "artifact_sha256": { "type": "null" }
+            }
+          },
+          "else": {
+            "properties": {
+              "artifact_file": { "$ref": "#/$defs/repository_path" },
+              "artifact_sha256": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["remote_ci", "reproducibility", "signature", "provenance"],
+      "properties": {
+        "remote_ci": {
+          "$ref": "#/$defs/evidence_gate",
+          "unevaluatedProperties": false,
+          "properties": { "status": { "enum": ["missing", "verified"] } }
+        },
+        "reproducibility": {
+          "$ref": "#/$defs/evidence_gate",
+          "unevaluatedProperties": false,
+          "properties": { "status": { "enum": ["local_only", "independent_host_verified"] } }
+        },
+        "signature": {
+          "$ref": "#/$defs/evidence_gate",
+          "unevaluatedProperties": false,
+          "properties": { "status": { "enum": ["not_generated", "verified"] } }
+        },
+        "provenance": {
+          "$ref": "#/$defs/evidence_gate",
+          "unevaluatedProperties": false,
+          "properties": { "status": { "enum": ["not_generated", "verified"] } }
+        }
+      }
+    },
+    "common_required_paths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/install_path" }
+    },
+    "common_forbidden_prefixes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/install_prefix" }
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/profile" }
+    }
+  },
+  "$defs": {
+    "repository_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^(?!\\.{1,2}(?:/|$))(?!.*\\/\\.{1,2}(?:/|$))(?!.*[. ](?:/|$))[A-Za-z0-9@._+-]+(?:/[A-Za-z0-9@._+-]+)*$",
+      "not": {
+        "pattern": "(?:^|/)(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(?:\\.[^/]*)?(?:/|$)"
+      }
+    },
+    "install_path": {
+      "$ref": "#/$defs/repository_path"
+    },
+    "install_prefix": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 240,
+      "pattern": "^(?!\\.{1,2}/)(?!.*\\/\\.{1,2}/)(?!.*[. ]/)[A-Za-z0-9@._+-]+(?:/[A-Za-z0-9@._+-]+)*/$",
+      "not": {
+        "pattern": "(?:^|/)(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(?:\\.[^/]*)?/"
+      }
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "license"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "license": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "evidence_gate": {
+      "type": "object",
+      "required": ["status", "artifact_file", "artifact_sha256"],
+      "properties": {
+        "status": { "type": "string" },
+        "artifact_file": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/repository_path" }]
+        },
+        "artifact_sha256": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }]
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ownership",
+        "status",
+        "external_prerequisites",
+        "unresolved_dependencies",
+        "blocker_code"
+      ],
+      "properties": {
+        "ownership": {
+          "enum": [
+            "system_prerequisite",
+            "system_prerequisite_pending_verification",
+            "application_bundle_pending_review"
+          ]
+        },
+        "status": { "enum": ["documented", "unresolved"] },
+        "external_prerequisites": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "unresolved_dependencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "blocker_code": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" }
+          ]
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "platform",
+        "architecture",
+        "toolchain",
+        "runtime",
+        "required_paths",
+        "required_symlinks",
+        "forbidden_paths"
+      ],
+      "properties": {
+        "id": {
+          "enum": ["linux-x86_64", "windows-mingw-x86_64", "windows-msvc-x86_64"]
+        },
+        "platform": { "enum": ["linux", "windows"] },
+        "architecture": { "const": "x86_64" },
+        "toolchain": { "enum": ["gnu-compatible", "mingw", "msvc"] },
+        "runtime": { "$ref": "#/$defs/runtime" },
+        "required_paths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/install_path" }
+        },
+        "required_symlinks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "target"],
+            "properties": {
+              "path": { "$ref": "#/$defs/install_path" },
+              "target": { "$ref": "#/$defs/repository_path" }
+            }
+          }
+        },
+        "forbidden_paths": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/install_path" }
+        }
+      }
+    }
+  }
+}

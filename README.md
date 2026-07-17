@@ -32,6 +32,11 @@ This staging capability is not a redistribution grant or public release. The rep
 has no first-party `LICENSE`; publication remains blocked until the owner supplies reviewed license
 terms and the remaining release gates are completed.
 
+The machine-readable packaging profiles and fail-closed release gates are documented in
+[`docs/PACKAGING_AND_LICENSE_READINESS.md`](docs/PACKAGING_AND_LICENSE_READINESS.md). The current
+policy intentionally reports `blocked`; it does not create an archive, installer, signature, SBOM,
+or publication authority.
+
 ## Native commands
 
 ```text

@@ -1,0 +1,207 @@
+{
+  "$schema": "../schemas/release/release-policy.v1.schema.json",
+  "schema_version": "1.0",
+  "product": {
+    "name": "aibc",
+    "version": "0.1.0",
+    "abi_version": "1.0"
+  },
+  "license": {
+    "status": "missing",
+    "license_file": null,
+    "license_sha256": null,
+    "approval_file": null,
+    "license_spdx_expression": null
+  },
+  "sbom": {
+    "status": "not_generated",
+    "format": "spdx-json-2.3",
+    "artifact_file": null,
+    "artifact_sha256": null,
+    "inputs": [
+      "CMakeLists.txt",
+      "THIRD_PARTY_NOTICES.md",
+      "docs/adr/0001-mcp-typescript-dependencies.md",
+      "include/aibc/aibc_version.h",
+      "packaging/release-policy.v1.json",
+      "services/aibc-mcp/package-lock.json",
+      "services/aibc-mcp/package.json",
+      "services/aibc-mcp/release-manifest.json"
+    ],
+    "native_production_dependencies": [],
+    "mcp_direct_dependencies": [
+      {
+        "name": "@modelcontextprotocol/sdk",
+        "version": "1.29.0",
+        "license": "MIT"
+      },
+      {
+        "name": "ajv",
+        "version": "8.20.0",
+        "license": "MIT"
+      },
+      {
+        "name": "zod",
+        "version": "4.4.3",
+        "license": "MIT"
+      }
+    ]
+  },
+  "evidence": {
+    "remote_ci": {
+      "status": "missing",
+      "artifact_file": null,
+      "artifact_sha256": null
+    },
+    "reproducibility": {
+      "status": "local_only",
+      "artifact_file": null,
+      "artifact_sha256": null
+    },
+    "signature": {
+      "status": "not_generated",
+      "artifact_file": null,
+      "artifact_sha256": null
+    },
+    "provenance": {
+      "status": "not_generated",
+      "artifact_file": null,
+      "artifact_sha256": null
+    }
+  },
+  "common_required_paths": [
+    "include/aibc/aibc.h",
+    "include/aibc/aibc.hpp",
+    "include/aibc/aibc_plugin.h",
+    "include/aibc/aibc_version.h",
+    "lib/cmake/AIBC/AIBCConfig.cmake",
+    "lib/cmake/AIBC/AIBCConfigVersion.cmake",
+    "lib/cmake/AIBC/AIBCTargets.cmake",
+    "share/aibc/schemas/native/worker-request.v1.1.schema.json",
+    "share/aibc/schemas/release/release-policy.v1.schema.json",
+    "share/aibc/schemas/release/release-readiness-result.v1.schema.json",
+    "share/doc/aibc/PACKAGING_AND_LICENSE_READINESS.md",
+    "share/doc/aibc/README.md",
+    "share/doc/aibc/THIRD_PARTY_NOTICES.md"
+  ],
+  "common_forbidden_prefixes": [
+    "include/aibc/internal/",
+    "services/",
+    "src/",
+    "tests/"
+  ],
+  "profiles": [
+    {
+      "id": "linux-x86_64",
+      "platform": "linux",
+      "architecture": "x86_64",
+      "toolchain": "gnu-compatible",
+      "runtime": {
+        "ownership": "system_prerequisite",
+        "status": "documented",
+        "external_prerequisites": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6",
+          "libstdc++.so.6"
+        ],
+        "unresolved_dependencies": [],
+        "blocker_code": null
+      },
+      "required_paths": [
+        "bin/aibc",
+        "bin/aibc-worker",
+        "lib/aibc/plugins/aibc_mock_decoder.so",
+        "lib/libaibc.so",
+        "lib/libaibc.so.0.1.0",
+        "lib/libaibc.so.1"
+      ],
+      "required_symlinks": [
+        {
+          "path": "lib/libaibc.so",
+          "target": "libaibc.so.1"
+        },
+        {
+          "path": "lib/libaibc.so.1",
+          "target": "libaibc.so.0.1.0"
+        }
+      ],
+      "forbidden_paths": [
+        "lib/ld-linux-x86-64.so.2",
+        "lib/libc.so.6",
+        "lib/libgcc_s.so.1",
+        "lib/libm.so.6",
+        "lib/libstdc++.so.6",
+        "lib64/ld-linux-x86-64.so.2",
+        "lib64/libc.so.6",
+        "lib64/libgcc_s.so.1",
+        "lib64/libm.so.6",
+        "lib64/libstdc++.so.6"
+      ]
+    },
+    {
+      "id": "windows-mingw-x86_64",
+      "platform": "windows",
+      "architecture": "x86_64",
+      "toolchain": "mingw",
+      "runtime": {
+        "ownership": "application_bundle_pending_review",
+        "status": "unresolved",
+        "external_prerequisites": [],
+        "unresolved_dependencies": [
+          "libgcc_s_seh-1.dll",
+          "libstdc++-6.dll",
+          "libwinpthread-1.dll"
+        ],
+        "blocker_code": "WINDOWS_MINGW_RUNTIME_REDISTRIBUTION_UNRESOLVED"
+      },
+      "required_paths": [
+        "bin/aibc-worker.exe",
+        "bin/aibc.dll",
+        "bin/aibc.exe",
+        "bin/aibc/plugins/aibc_mock_decoder.dll",
+        "lib/libaibc.dll.a"
+      ],
+      "required_symlinks": [],
+      "forbidden_paths": [
+        "bin/libgcc_s_seh-1.dll",
+        "bin/libstdc++-6.dll",
+        "bin/libwinpthread-1.dll"
+      ]
+    },
+    {
+      "id": "windows-msvc-x86_64",
+      "platform": "windows",
+      "architecture": "x86_64",
+      "toolchain": "msvc",
+      "runtime": {
+        "ownership": "system_prerequisite_pending_verification",
+        "status": "unresolved",
+        "external_prerequisites": [
+          "Microsoft Visual C++ Redistributable",
+          "Universal C Runtime"
+        ],
+        "unresolved_dependencies": [
+          "MSVCP140.dll",
+          "VCRUNTIME140.dll",
+          "VCRUNTIME140_1.dll"
+        ],
+        "blocker_code": "WINDOWS_MSVC_RUNTIME_PREREQUISITE_UNVERIFIED"
+      },
+      "required_paths": [
+        "bin/aibc-worker.exe",
+        "bin/aibc.dll",
+        "bin/aibc.exe",
+        "bin/aibc/plugins/aibc_mock_decoder.dll",
+        "lib/aibc.lib"
+      ],
+      "required_symlinks": [],
+      "forbidden_paths": [
+        "bin/MSVCP140.dll",
+        "bin/VCRUNTIME140.dll",
+        "bin/VCRUNTIME140_1.dll"
+      ]
+    }
+  ]
+}

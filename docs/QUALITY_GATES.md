@@ -95,6 +95,8 @@ For QR Model 2 and Data Matrix ECC 200:
 
 ## Release gate
 No public release until:
+- the fail-closed packaging policy reports no governance or declared-platform runtime blockers and
+  no staged-content blocker for the selected profile;
 - ABI compatibility test against prior release;
 - all security gates;
 - SBOM/license inventory;

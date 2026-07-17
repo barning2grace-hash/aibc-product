@@ -22,6 +22,47 @@ jobs:
           persist-credentials: false
       - name: Repository policy
         run: python3 tools/check_policy.py --root .
+      - name: Release readiness remains fail closed
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          expected = {
+              ("FIRST_PARTY_LICENSE_APPROVAL_MISSING", "global"),
+              ("PACKAGE_CONTENT_NOT_CHECKED", "global"),
+              ("PROVENANCE_NOT_GENERATED", "global"),
+              ("REMOTE_CI_EVIDENCE_MISSING", "global"),
+              ("REPRODUCIBILITY_INDEPENDENT_HOST_MISSING", "global"),
+              ("SBOM_NOT_GENERATED", "global"),
+              ("SIGNATURE_NOT_GENERATED", "global"),
+              ("WINDOWS_MINGW_RUNTIME_REDISTRIBUTION_UNRESOLVED", "windows-mingw-x86_64"),
+              ("WINDOWS_MSVC_RUNTIME_PREREQUISITE_UNVERIFIED", "windows-msvc-x86_64"),
+          }
+          result = subprocess.run(
+              [
+                  sys.executable,
+                  "-B",
+                  "tools/check_release_readiness.py",
+                  "--root",
+                  ".",
+                  "--policy",
+                  "packaging/release-policy.v1.json",
+              ],
+              check=False,
+              capture_output=True,
+              text=True,
+              timeout=30,
+          )
+          assert result.returncode == 2, result.stdout
+          assert result.stderr == "", result.stderr
+          assert result.stdout.count("\n") == 1, result.stdout
+          document = json.loads(result.stdout)
+          actual = {(item["code"], item["scope"]) for item in document["blockers"]}
+          assert document["status"] == "blocked"
+          assert actual == expected, (actual, expected)
+          PY
       - name: Native formatting
         run: |
           clang-format-18 --version | grep -F "clang-format version 18."
