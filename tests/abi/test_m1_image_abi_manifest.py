@@ -91,14 +91,34 @@ def main() -> int:
         )
     actual = json.loads(completed.stdout, object_pairs_hook=unique_object)
     profile = profiles[args.profile]
+    m0_profiles = m0_manifest.get("platforms")
+    if not isinstance(m0_profiles, dict) or args.profile not in m0_profiles:
+        raise ValueError(f"M0 manifest lacks ABI profile: {args.profile}")
+    m0_profile = m0_profiles[args.profile]
+    m0_scan_options = m0_profile["layouts"]["aibc_v1_scan_options"]
+    m1_scan_options = profile["layouts"]["aibc_v1_scan_options"]
+    if m1_scan_options["alignof"] != m0_scan_options["alignof"]:
+        raise ValueError("M1 changed frozen M0 scan-options alignment")
+    if m1_scan_options["sizeof"] < m0_scan_options["sizeof"]:
+        raise ValueError("M1 scan-options layout is shorter than the frozen M0 prefix")
+    for field, offset in m0_scan_options["offsetof"].items():
+        if m1_scan_options["offsetof"].get(field) != offset:
+            raise ValueError(f"M1 changed frozen M0 scan-options field offset: {field}")
+    expected_constants = dict(m0_manifest["constants"])
+    for name, value in manifest["constants"].items():
+        if name in expected_constants and expected_constants[name] != value:
+            raise ValueError(f"M1 changed frozen M0 constant: {name}")
+        expected_constants[name] = value
+    expected_layouts = dict(m0_profile["layouts"])
+    expected_layouts.update(profile["layouts"])
     expected = {
         "calling_convention": profile["calling_convention"],
         "data_model": profile["data_model"],
         "pointer_size": profile["pointer_size"],
         "size_t_size": profile["size_t_size"],
         "long_size": profile["long_size"],
-        "constants": manifest["constants"],
-        "layouts": profile["layouts"],
+        "constants": expected_constants,
+        "layouts": expected_layouts,
     }
     if actual != expected:
         raise ValueError(f"ABI facts differ for {args.profile}\nactual={actual!r}\nexpected={expected!r}")

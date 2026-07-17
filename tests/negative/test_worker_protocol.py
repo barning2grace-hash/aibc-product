@@ -5,11 +5,24 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import struct
 import subprocess
 import tempfile
 
 import jsonschema
+
+
+REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+
+
+def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
 
 
 def make_fixture(path: pathlib.Path) -> None:
@@ -34,6 +47,17 @@ def send(
     assert b"\r" not in response
     value = json.loads(response.decode("utf-8"))
     response_validators[value["protocol_version"]].validate(value)
+    try:
+        request = json.loads(line.decode("utf-8"), object_pairs_hook=unique_object)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        request = None
+    if (
+        isinstance(request, dict)
+        and request.get("protocol_version") in response_validators
+        and isinstance(request.get("request_id"), str)
+        and REQUEST_ID.fullmatch(request["request_id"]) is not None
+    ):
+        assert value["request_id"] == request["request_id"], value
     return value
 
 
@@ -105,17 +129,33 @@ def main() -> int:
         make_fixture(outside)
         make_fixture(outside_nested)
         escape_directory = root / "escape-dir"
+        inside_directory = root / "inside-dir"
+        inside_directory.mkdir()
+        inside_nested = inside_directory / "nested.aibcgray8"
+        make_fixture(inside_nested)
+        inside_link = root / "inside-link"
         link_created = False
+        inside_link_created = False
         if os.name == "nt":
             linked = subprocess.run(
                 ["cmd", "/d", "/c", "mklink", "/J", str(escape_directory), str(outside_directory)],
                 check=False,
                 capture_output=True,
             )
-            link_created = linked.returncode == 0
+            assert linked.returncode == 0, linked.stderr
+            link_created = True
+            linked_inside = subprocess.run(
+                ["cmd", "/d", "/c", "mklink", "/J", str(inside_link), str(inside_directory)],
+                check=False,
+                capture_output=True,
+            )
+            assert linked_inside.returncode == 0, linked_inside.stderr
+            inside_link_created = True
         else:
             escape_directory.symlink_to(outside_directory, target_is_directory=True)
             link_created = True
+            inside_link.symlink_to(inside_directory, target_is_directory=True)
+            inside_link_created = True
         process: subprocess.Popen[bytes] | None = None
         try:
             process = subprocess.Popen(
@@ -159,6 +199,13 @@ def main() -> int:
                 (envelope("unknown-method", "other"), "unknown_method", "1.0"),
                 (envelope("unknown-method-v11", "other", "1.1"), "unknown_method", "1.1"),
                 (envelope("x" * 129, "capabilities"), "invalid_envelope", "1.0"),
+                (envelope("bad id", "capabilities"), "invalid_envelope", "1.0"),
+                (
+                    b'{"protocol_version":"1.0","request_id":"first",'
+                    b'"request_id":"second","method":"capabilities"}',
+                    "duplicate_key",
+                    "1.0",
+                ),
                 (
                     b'{"protocol_version":"1.1","request_id":1,"method":"capabilities"}',
                     "invalid_envelope",
@@ -312,6 +359,19 @@ def main() -> int:
                 assert linked_escape["type"] == "result"
                 decode_validators["1.0"].validate(linked_escape["result"])
                 assert linked_escape["result"]["status"] == "source_unavailable"
+            if inside_link_created:
+                linked_inside = send(
+                    process,
+                    envelope(
+                        "linked-inside",
+                        "decode",
+                        input_path=str(inside_link / inside_nested.name),
+                    ),
+                    response_validators,
+                )
+                assert linked_inside["type"] == "result"
+                decode_validators["1.0"].validate(linked_inside["result"])
+                assert linked_inside["result"]["status"] == "source_unavailable"
 
             decoded = send(
                 process,
@@ -407,6 +467,7 @@ def main() -> int:
             assert response["protocol_version"] == "1.1"
             assert response["result"]["status"] == "ok"
             assert process.wait(timeout=5) == 0
+            assert process.stdout is not None and process.stdout.read() == b""
             assert process.stderr is not None and process.stderr.read() == b""
         finally:
             if process is not None and process.poll() is None:
@@ -417,9 +478,115 @@ def main() -> int:
                     escape_directory.rmdir()
                 else:
                     escape_directory.unlink()
+            if inside_link_created:
+                if os.name == "nt":
+                    inside_link.rmdir()
+                else:
+                    inside_link.unlink()
             outside.unlink(missing_ok=True)
             outside_nested.unlink(missing_ok=True)
             outside_directory.rmdir()
+
+        mutable_root = root / "mutable-root"
+        mutable_root.mkdir()
+        retired_root = root / "retired-root"
+        swapped_target = root / "swapped-target"
+        swapped_target.mkdir()
+        swapped_image = swapped_target / "swapped.aibcgray8"
+        make_fixture(swapped_image)
+        swap_process = subprocess.Popen(
+            [args.worker, "--plugin", args.plugin, "--allow-root", str(mutable_root)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        root_replaced = False
+        swap_link_created = False
+        try:
+            assert send(
+                swap_process,
+                envelope("swap-ready", "capabilities"),
+                response_validators,
+            )["type"] == "result"
+            try:
+                mutable_root.rename(retired_root)
+                root_replaced = True
+            except OSError:
+                assert os.name == "nt" and mutable_root.is_dir() and not retired_root.exists()
+
+            if root_replaced:
+                mutable_root.mkdir()
+                replacement_image = mutable_root / "replacement.aibcgray8"
+                make_fixture(replacement_image)
+                replaced = send(
+                    swap_process,
+                    envelope(
+                        "root-ordinary-replacement",
+                        "decode",
+                        input_path=str(replacement_image),
+                    ),
+                    response_validators,
+                )
+                assert replaced["type"] == "result"
+                decode_validators["1.0"].validate(replaced["result"])
+                assert replaced["result"]["status"] == "source_unavailable"
+                replacement_image.unlink()
+                mutable_root.rmdir()
+
+                if os.name == "nt":
+                    linked = subprocess.run(
+                        [
+                            "cmd",
+                            "/d",
+                            "/c",
+                            "mklink",
+                            "/J",
+                            str(mutable_root),
+                            str(swapped_target),
+                        ],
+                        check=False,
+                        capture_output=True,
+                    )
+                    assert linked.returncode == 0, linked.stderr
+                    swap_link_created = True
+                else:
+                    mutable_root.symlink_to(swapped_target, target_is_directory=True)
+                    swap_link_created = True
+            else:
+                stable_image = mutable_root / "stable.aibcgray8"
+                make_fixture(stable_image)
+                stable = send(
+                    swap_process,
+                    envelope("root-lock-stable", "decode", input_path=str(stable_image)),
+                    response_validators,
+                )
+                assert stable["type"] == "result"
+                decode_validators["1.0"].validate(stable["result"])
+                assert stable["result"]["status"] == "no_symbol"
+            if swap_link_created:
+                swapped = send(
+                    swap_process,
+                    envelope(
+                        "root-linked-replacement",
+                        "decode",
+                        input_path=str(mutable_root / swapped_image.name),
+                    ),
+                    response_validators,
+                )
+                assert swapped["type"] == "result"
+                decode_validators["1.0"].validate(swapped["result"])
+                assert swapped["result"]["status"] == "source_unavailable"
+            send(swap_process, envelope("swap-bye", "shutdown"), response_validators)
+            assert swap_process.wait(timeout=5) == 0
+        finally:
+            if swap_process.poll() is None:
+                swap_process.kill()
+                swap_process.wait(timeout=5)
+            if swap_link_created:
+                if os.name == "nt":
+                    mutable_root.rmdir()
+                else:
+                    mutable_root.unlink()
 
         eof_process = subprocess.Popen(
             [args.worker, "--allow-root", str(root)],

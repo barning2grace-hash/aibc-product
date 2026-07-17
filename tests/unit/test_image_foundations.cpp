@@ -105,6 +105,11 @@ bool check_normalization() {
         AIBC_STATUS_LIMIT_EXCEEDED) {
         return false;
     }
+    invalid = ImageRegion{0, std::numeric_limits<std::uint32_t>::max(), 1, 2, 0};
+    if (aibc::internal::normalize_gray8_image(&image, &invalid, normalized) !=
+        AIBC_STATUS_LIMIT_EXCEEDED) {
+        return false;
+    }
 
     image.orientation_degrees = 45;
     if (aibc::internal::normalize_gray8_image(&image, nullptr, normalized) !=
@@ -112,6 +117,35 @@ bool check_normalization() {
         return false;
     }
     image.orientation_degrees = 0;
+    image.height = 0;
+    if (aibc::internal::normalize_gray8_image(&image, nullptr, normalized) !=
+        AIBC_STATUS_LIMIT_EXCEEDED) {
+        return false;
+    }
+    image.height = 3;
+    image.plane_count = 0;
+    if (aibc::internal::normalize_gray8_image(&image, nullptr, normalized) !=
+        AIBC_STATUS_INVALID_ARGUMENT) {
+        return false;
+    }
+    image.plane_count = 2;
+    if (aibc::internal::normalize_gray8_image(&image, nullptr, normalized) !=
+        AIBC_STATUS_INVALID_ARGUMENT) {
+        return false;
+    }
+    image.plane_count = 1;
+    image.planes = nullptr;
+    if (aibc::internal::normalize_gray8_image(&image, nullptr, normalized) !=
+        AIBC_STATUS_INVALID_ARGUMENT) {
+        return false;
+    }
+    image.planes = &plane;
+    plane.data = nullptr;
+    if (aibc::internal::normalize_gray8_image(&image, nullptr, normalized) !=
+        AIBC_STATUS_INVALID_ARGUMENT) {
+        return false;
+    }
+    plane.data = pixels.data();
     plane.data_size = 19;
     if (aibc::internal::normalize_gray8_image(&image, nullptr, normalized) !=
         AIBC_STATUS_INVALID_ARGUMENT) {

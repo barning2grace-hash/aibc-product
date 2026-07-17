@@ -37,7 +37,9 @@ int main(int argc, char** argv) {
     const uint8_t pixel = 0;
     const aibc_v1_image_plane plane = {sizeof(plane), &pixel, 1, 1};
     const aibc_v1_image_view image = {sizeof(image), 1, 1, AIBC_PIXEL_FORMAT_GRAY8, 0, &plane, 1};
-    if (aibc_v1_scanner_decode(scanner, &image, NULL, NULL, &results) != AIBC_STATUS_NO_SYMBOL ||
+    const aibc_v1_scan_options scan_options = {sizeof(scan_options), 0, 1, 0};
+    if (aibc_v1_scanner_decode(scanner, &image, &scan_options, NULL, &results) !=
+            AIBC_STATUS_NO_SYMBOL ||
         results == NULL) {
         exit_code = 5;
         goto cleanup;

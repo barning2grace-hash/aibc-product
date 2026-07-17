@@ -5,6 +5,7 @@
 #include <aibc/aibc_plugin.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -152,6 +153,18 @@ aibc_v1_status valid_decode(const aibc_v1_result_sink* sink) {
     return AIBC_STATUS_OK;
 }
 
+void emit_symbols(const aibc_v1_result_sink* sink, std::size_t count, aibc_v1_bytes_view raw) {
+    const aibc_v1_string_view symbology{kSymbology, sizeof(kSymbology) - 1};
+    for (std::size_t index = 0; index < count; ++index) {
+        if (sink->begin_symbol(sink->context) != AIBC_STATUS_OK ||
+            sink->set_symbology(sink->context, symbology) != AIBC_STATUS_OK ||
+            sink->set_raw_bytes(sink->context, raw) != AIBC_STATUS_OK ||
+            sink->end_symbol(sink->context) != AIBC_STATUS_OK) {
+            return;
+        }
+    }
+}
+
 aibc_v1_status AIBC_CALL decode(void* instance, const aibc_v1_image_view* image,
                                 const aibc_v1_scan_options*, const aibc_v1_result_sink* sink) {
     lifecycle_event('X');
@@ -162,6 +175,24 @@ aibc_v1_status AIBC_CALL decode(void* instance, const aibc_v1_image_view* image,
     const auto mode = image->planes[0].data[0];
     if (mode == 6) {
         return valid_decode(sink);
+    }
+    if (mode == 10 || mode == 11) {
+        static constexpr std::array<std::uint8_t, 65520> kArenaPayload{};
+        emit_symbols(sink, mode == 10 ? 64u : 65u, {kArenaPayload.data(), kArenaPayload.size()});
+        return AIBC_STATUS_OK;
+    }
+    if (mode == 12 || mode == 13) {
+        const aibc_v1_string_view diagnostic{"d", 1};
+        const auto count = mode == 12 ? 64u : 65u;
+        for (std::size_t index = 0; index < count; ++index) {
+            (void)sink->add_diagnostic(sink->context, 7, diagnostic);
+        }
+        return AIBC_STATUS_NO_SYMBOL;
+    }
+    if (mode == 14 || mode == 15) {
+        static constexpr std::uint8_t kRaw = 0;
+        emit_symbols(sink, mode == 14 ? 256u : 257u, {&kRaw, 1});
+        return AIBC_STATUS_OK;
     }
     if ((mode >= 1 && mode <= 5) || (mode >= 7 && mode <= 9)) {
         if (mode == 5) {

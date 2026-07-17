@@ -23,6 +23,109 @@ interface Pending {
   timer: NodeJS.Timeout;
 }
 
+function hasDuplicateObjectKey(source: string): boolean {
+  let index = 0;
+  let duplicate = false;
+
+  const skipWhitespace = (): void => {
+    while (/\s/u.test(source[index] ?? "")) {
+      ++index;
+    }
+  };
+
+  const readString = (): string => {
+    const start = index;
+    if (source[index++] !== '"') {
+      throw new Error("expected JSON string");
+    }
+    while (index < source.length) {
+      const current = source[index++];
+      if (current === '"') {
+        return JSON.parse(source.slice(start, index)) as string;
+      }
+      if (current === "\\") {
+        const escape = source[index++];
+        if (escape === "u") {
+          index += 4;
+        }
+      }
+    }
+    throw new Error("unterminated JSON string");
+  };
+
+  const visitValue = (): void => {
+    skipWhitespace();
+    const current = source[index];
+    if (current === "{") {
+      ++index;
+      skipWhitespace();
+      const keys = new Set<string>();
+      if (source[index] === "}") {
+        ++index;
+        return;
+      }
+      for (;;) {
+        skipWhitespace();
+        const key = readString();
+        if (keys.has(key)) {
+          duplicate = true;
+        }
+        keys.add(key);
+        skipWhitespace();
+        if (source[index++] !== ":") {
+          throw new Error("expected JSON object separator");
+        }
+        visitValue();
+        skipWhitespace();
+        const separator = source[index++];
+        if (separator === "}") {
+          return;
+        }
+        if (separator !== ",") {
+          throw new Error("expected JSON object delimiter");
+        }
+      }
+    }
+    if (current === "[") {
+      ++index;
+      skipWhitespace();
+      if (source[index] === "]") {
+        ++index;
+        return;
+      }
+      for (;;) {
+        visitValue();
+        skipWhitespace();
+        const separator = source[index++];
+        if (separator === "]") {
+          return;
+        }
+        if (separator !== ",") {
+          throw new Error("expected JSON array delimiter");
+        }
+      }
+    }
+    if (current === '"') {
+      readString();
+      return;
+    }
+    const start = index;
+    while (index < source.length && !/[\s,\]}]/u.test(source[index] ?? "")) {
+      ++index;
+    }
+    if (index === start) {
+      throw new Error("expected JSON value");
+    }
+  };
+
+  visitValue();
+  skipWhitespace();
+  if (index !== source.length) {
+    throw new Error("unexpected JSON suffix");
+  }
+  return duplicate;
+}
+
 export class WorkerDeadlineError extends Error {
   public constructor() {
     super("worker deadline exceeded");
@@ -202,6 +305,11 @@ export class WorkerManager {
     }
     let parsed: unknown;
     try {
+      if (hasDuplicateObjectKey(line)) {
+        this.#rejectPending(new Error("worker returned duplicate JSON key"));
+        this.#terminate(child);
+        return;
+      }
       parsed = JSON.parse(line) as unknown;
     } catch {
       this.#rejectPending(new Error("worker returned malformed JSON"));

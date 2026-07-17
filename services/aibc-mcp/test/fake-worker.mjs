@@ -132,6 +132,14 @@ function sendResponse(request) {
   }
   if (mode === "multiline") {
     process.stdout.write(`${response}\n{}\n`);
+  } else if (mode === "duplicate-key") {
+    process.stdout.write(
+      `{"protocol_version":${JSON.stringify(request.protocol_version)},"protocol_version":"1.0","request_id":${JSON.stringify(request.request_id)},"type":"result","result":{}}\n`
+    );
+  } else if (mode === "duplicate-nested-key") {
+    process.stdout.write(
+      `{"protocol_version":${JSON.stringify(request.protocol_version)},"request_id":${JSON.stringify(request.request_id)},"type":"result","result":{"status":"ok","status":"no_symbol"}}\n`
+    );
   } else if (mode === "exact-limit" && request.method !== "shutdown") {
     process.stdout.write(`${response}${" ".repeat(16 * 1024 * 1024 - response.length)}\n`);
   } else {

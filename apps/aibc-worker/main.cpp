@@ -31,7 +31,7 @@ bool g_output_healthy = true;
 
 struct Startup {
     std::string plugin;
-    std::vector<std::filesystem::path> roots;
+    std::vector<aibc::app::AuthorizedRoot> roots;
     bool valid = true;
 };
 
@@ -79,10 +79,16 @@ Startup parse_startup(int argc, char** argv) {
                     result.valid = false;
                     continue;
                 }
-                root = canonical;
-                if (std::find(result.roots.begin(), result.roots.end(), root) ==
-                    result.roots.end()) {
-                    result.roots.push_back(std::move(root));
+                const auto duplicate = std::find_if(
+                    result.roots.begin(), result.roots.end(),
+                    [&](const auto& existing) { return existing.path() == canonical; });
+                if (duplicate == result.roots.end()) {
+                    aibc::app::AuthorizedRoot frozen_root;
+                    if (!aibc::app::freeze_authorized_root(canonical, frozen_root)) {
+                        result.valid = false;
+                        continue;
+                    }
+                    result.roots.push_back(std::move(frozen_root));
                 }
             } catch (...) {
                 result.valid = false;

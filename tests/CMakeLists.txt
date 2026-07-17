@@ -282,6 +282,7 @@ aibc_add_bad_plugin(aibc_test_short_table_plugin 1)
 aibc_add_bad_plugin(aibc_test_null_callback_plugin 2)
 aibc_add_bad_plugin(aibc_test_process_isolated_plugin 3)
 aibc_add_bad_plugin(aibc_test_unknown_capability_plugin 4)
+aibc_add_bad_plugin(aibc_test_invalid_thread_model_plugin 5)
 
 add_executable(aibc_plugin_conformance integration/test_plugin_conformance.cpp)
 target_link_libraries(aibc_plugin_conformance PRIVATE aibc)
@@ -297,6 +298,7 @@ add_test(NAME integration_plugin_conformance
             "$<TARGET_FILE:aibc_test_null_callback_plugin>"
             "$<TARGET_FILE:aibc_test_process_isolated_plugin>"
             "$<TARGET_FILE:aibc_test_unknown_capability_plugin>"
+            "$<TARGET_FILE:aibc_test_invalid_thread_model_plugin>"
 )
 set_tests_properties(integration_plugin_conformance PROPERTIES
     LABELS "integration;abi;negative"
@@ -325,3 +327,9 @@ add_test(NAME policy_repository
             --root "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(policy_repository PROPERTIES LABELS "policy")
+
+add_test(NAME policy_secret_matcher
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_check_policy.py"
+            --policy "${CMAKE_SOURCE_DIR}/tools/check_policy.py"
+)
+set_tests_properties(policy_secret_matcher PROPERTIES LABELS "policy;negative")

@@ -51,8 +51,9 @@ int main(int argc, char** argv) {
     const std::uint8_t pixel = 0;
     const aibc_v1_image_plane plane{sizeof(plane), &pixel, 1, 1};
     const aibc_v1_image_view image{sizeof(image), 1, 1, AIBC_PIXEL_FORMAT_GRAY8, 0, &plane, 1};
+    const aibc_v1_scan_options scan_options{sizeof(scan_options), 0, 1, 0};
     aibc::ResultSet results;
-    if (moved_scanner.decode(image, results) != AIBC_STATUS_NO_SYMBOL ||
+    if (moved_scanner.decode(image, results, &scan_options) != AIBC_STATUS_NO_SYMBOL ||
         results.native_handle() == nullptr) {
         return 6;
     }

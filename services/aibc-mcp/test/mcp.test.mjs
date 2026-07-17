@@ -422,6 +422,89 @@ test("decode revokes a client root during the session", async () => {
   }
 });
 
+test("decode rejects a path that traverses a directory link inside an allowed root", async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "aibc-mcp-linked-path-"));
+  const target = path.join(temporary, "target");
+  const link = path.join(temporary, "linked");
+  const marker = path.join(temporary, "worker-started");
+  fs.mkdirSync(target);
+  const image = path.join(target, "fixture.aibcgray8");
+  fs.writeFileSync(image, Buffer.from([0]));
+  fs.symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
+  try {
+    const result = await callFakeWorker({
+      mode: "marker",
+      modeArgs: [marker],
+      name: "barcode.decode",
+      arguments: {
+        source: {
+          kind: "file_uri",
+          uri: pathToFileURL(path.join(link, path.basename(image))).href,
+        },
+      },
+      root: temporary,
+      rootProvider: () => [temporary],
+    });
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent?.status, "source_unavailable");
+    assert.equal(fs.existsSync(marker), false);
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test("decode enforces root intersections and rejects unsafe source kinds before Worker access", async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "aibc-mcp-root-policy-"));
+  const child = path.join(temporary, "child");
+  const image = path.join(child, "fixture.aibcgray8");
+  const outside = path.join(temporary, "outside.aibcgray8");
+  const marker = path.join(temporary, "worker-started");
+  fs.mkdirSync(child);
+  fs.writeFileSync(image, Buffer.from([0]));
+  fs.writeFileSync(outside, Buffer.from([0]));
+  try {
+    for (const [configuredRoot, clientRoot] of [
+      [temporary, child],
+      [child, temporary],
+    ]) {
+      const allowed = await callFakeWorker({
+        mode: "normal",
+        name: "barcode.decode",
+        arguments: { source: { kind: "file_uri", uri: pathToFileURL(image).href } },
+        root: configuredRoot,
+        rootProvider: () => [clientRoot],
+      });
+      assert.equal(allowed.isError, false, JSON.stringify(allowed));
+      assert.equal(allowed.structuredContent?.status, "no_symbol");
+    }
+
+    const rejectedUris = [
+      pathToFileURL(outside).href,
+      pathToFileURL(child).href,
+      "file://server/share",
+    ];
+    if (process.platform === "win32") {
+      rejectedUris.push(pathToFileURL(`${image}:stream`).href);
+    }
+    for (const uri of rejectedUris) {
+      fs.rmSync(marker, { force: true });
+      const rejected = await callFakeWorker({
+        mode: "marker",
+        modeArgs: [marker],
+        name: "barcode.decode",
+        arguments: { source: { kind: "file_uri", uri } },
+        root: child,
+        rootProvider: () => [child],
+      });
+      assert.equal(rejected.isError, true);
+      assert.equal(rejected.structuredContent?.status, "source_unavailable");
+      assert.equal(fs.existsSync(marker), false);
+    }
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
 test("concurrent tool calls receive unique result request IDs", async () => {
   const results = await Promise.all(
     Array.from({ length: 8 }, () =>

@@ -11,7 +11,7 @@ import sys
 
 TEXT_SUFFIXES = {
     ".c", ".cc", ".cpp", ".h", ".hpp", ".cmake", ".json", ".js", ".mjs", ".ts", ".py", ".yml", ".yaml",
-    ".md", ".txt", ".toml", ".ini", ".env",
+    ".md", ".txt", ".toml", ".ini", ".env", ".pem", ".key",
 }
 PATH_SENSITIVE_SUFFIXES = {".c", ".cc", ".cpp", ".h", ".hpp", ".cmake", ".js", ".mjs", ".ts", ".py"}
 EXCLUDED_PARTS = {".git", "build", "node_modules", "dist"}
@@ -31,6 +31,28 @@ FORBIDDEN_GOVERNANCE_FILES = {
     pathlib.Path("docs/plans/20260715-bootstrap-product.md"),
 }
 
+SECRET_KEY = (
+    r"(?:[A-Za-z0-9]+[_-])*(?:api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd)"
+)
+SECRET_ASSIGNMENT = re.compile(
+    rf"(?im)(?<![A-Za-z0-9]){SECRET_KEY}\b"
+    r"\s*[:=]\s*(?P<value>\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s#;,\r\n]+)"
+)
+CMAKE_SECRET_ASSIGNMENT = re.compile(
+    rf"(?im)\bset\s*\(\s*{SECRET_KEY}\b"
+    r"\s+(?P<value>\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s)#;,\r\n]+)"
+)
+BEARER_ASSIGNMENT = re.compile(
+    r"(?im)\bauthorization\b\s*[:=]\s*['\"]?bearer\s+[A-Za-z0-9._~+/-]{8,}"
+)
+PRIVATE_KEY_MARKER = re.compile(
+    r"-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|ENCRYPTED) )?PRIVATE KEY-----"
+)
+SECRET_PLACEHOLDER = re.compile(
+    r"(?i)^(?:<[^>]+>|your[_-].*|example(?:[_-].*)?|dummy(?:[_-].*)?|test(?:[_-].*)?|"
+    r"changeme|redacted|none|null)$"
+)
+
 
 def candidate_files(root: pathlib.Path):
     for directory, child_directories, files in os.walk(root):
@@ -40,11 +62,31 @@ def candidate_files(root: pathlib.Path):
         base = pathlib.Path(directory)
         for name in files:
             path = base / name
-            if path.suffix.lower() in TEXT_SUFFIXES or name in {
-                "CMakeLists.txt",
-                "package-lock.json",
-            }:
+            folded_name = name.casefold()
+            if (
+                path.suffix.lower() in TEXT_SUFFIXES
+                or folded_name == ".env"
+                or folded_name.startswith(".env.")
+                or name in {
+                    "CMakeLists.txt",
+                    "package-lock.json",
+                }
+            ):
                 yield path
+
+
+def possible_secret_offsets(text: str) -> list[int]:
+    offsets: list[int] = []
+    for pattern in (SECRET_ASSIGNMENT, CMAKE_SECRET_ASSIGNMENT):
+        for match in pattern.finditer(text):
+            value = match.group("value")
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+                value = value[1:-1]
+            if len(value) >= 8 and SECRET_PLACEHOLDER.fullmatch(value) is None:
+                offsets.append(match.start())
+    offsets.extend(match.start() for match in BEARER_ASSIGNMENT.finditer(text))
+    offsets.extend(match.start() for match in PRIVATE_KEY_MARKER.finditer(text))
+    return sorted(offsets)
 
 
 def main() -> int:
@@ -54,11 +96,6 @@ def main() -> int:
     root = args.root.resolve()
     checkout_paths = {str(root).casefold(), root.as_posix().casefold()}
     forbidden = [("z" + "bar").lower(), ("zx" + "ing").lower()]
-    secret_patterns = [
-        re.compile(r"(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd)\s*[:=]\s*['\"][^<][^'\"]{7,}"),
-        re.compile(r"(?i)authorization\s*[:=]\s*['\"]bearer\s+[A-Za-z0-9._~+/-]{8,}"),
-        re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    ]
     violations: list[tuple[pathlib.Path, int, str]] = []
     for path in candidate_files(root):
         try:
@@ -79,10 +116,8 @@ def main() -> int:
                 if term in lowered:
                     line = lowered[: lowered.index(term)].count("\n") + 1
                     violations.append((path, line, "forbidden_identifier"))
-        for pattern in secret_patterns:
-            match = pattern.search(text)
-            if match:
-                violations.append((path, text[: match.start()].count("\n") + 1, "possible_secret"))
+        for offset in possible_secret_offsets(text):
+            violations.append((path, text[:offset].count("\n") + 1, "possible_secret"))
         date_macro = "__DA" + "TE__"
         time_macro = "__TI" + "ME__"
         if date_macro in text or time_macro in text:

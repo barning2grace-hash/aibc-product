@@ -394,7 +394,7 @@ later protocol milestones must not be pulled into its diff.
 - [x] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
 - [x] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
 - [x] MCP input/output propagation, fake-worker integration, and security/root regression tests.
-- [ ] Full native/MCP/sanitizer/fuzz/policy validation, independent reviews, diff audit, and Outcome.
+- [x] Full native/MCP/sanitizer/fuzz/policy validation, independent reviews, diff audit, and Outcome.
 
 ## Outcome
 
@@ -691,3 +691,26 @@ native runtime and Worker implementation, CLI, dependencies, fixtures, image dec
 behavior, and barcode behavior did not change. No push, tag, publish, or release was performed. The
 final parent milestone remains open for a separate independent M1 closeout review rather than being
 claimed by this focused main-Agent self-review.
+
+### M1 closeout completed on 2026-07-17
+
+The independent findings, narrowly scoped corrections, exact commands, observed environment-only
+failures, final validation evidence, and remaining release boundary are recorded in
+`docs/plans/20260717-m1-6-closeout-audit.md`. The four review tracks found no public ABI drift. They
+did identify missing frozen-tail/full-manifest coverage, a sanitizer/fuzzer CI omission,
+intermediate-link and ordinary/link root-swap path gaps, duplicate Worker response keys, secret-file
+policy gaps, and several exact-limit negative-test gaps. Each was corrected without changing public
+headers, plugin ABI, exports, schemas, versions, dependencies, fixtures, image decoding, network
+behavior, or barcode behavior.
+
+The final clean MSVC Debug/Release, MinGW Debug/Release, WSL GCC Release, and WSL GCC ASan+UBSan
+matrices passed 25/25 each, for 150/150 tests. Windows and sanitized Linux plugin conformance each
+passed 100 consecutive repetitions; the MCP suite passed 43/43 with typecheck, lint, build, and
+format gates; all explicit PE/ELF export, 16-schema meta-validation, eight-schema strict Ajv,
+policy, frozen-header, dependency, schema-1.0, workflow, and diff gates passed. Sanitizers reported
+no finding.
+
+M1 engineering is locally complete. Linux Clang, local clang-format 18, and remote GitHub Actions
+were not executed locally, so no remote-CI claim is made. No push, tag, version bump, package,
+signature, SBOM, publication, or release was performed. Those actions remain a separate release
+readiness task requiring explicit authorization.

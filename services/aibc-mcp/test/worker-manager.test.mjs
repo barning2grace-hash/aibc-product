@@ -24,6 +24,8 @@ for (const mode of [
   "oversize",
   "wrong-id",
   "multiline",
+  "duplicate-key",
+  "duplicate-nested-key",
 ]) {
   test(`WorkerManager rejects ${mode} worker output`, async () => {
     const manager = new WorkerManager(process.execPath, [fakeWorker, mode]);

@@ -198,6 +198,9 @@ function resolveFileUri(uri: string, roots: string[]): string | undefined {
       return undefined;
     }
     const candidate = fs.realpathSync(sourcePath);
+    if (path.relative(path.resolve(sourcePath), candidate) !== "") {
+      return undefined;
+    }
     if (!fs.statSync(candidate).isFile()) {
       return undefined;
     }
