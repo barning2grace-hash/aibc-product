@@ -10,7 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ListRootsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
-async function callFakeWorker({ mode, name, arguments: args, root, rootProvider }) {
+async function callFakeWorker({ mode, modeArgs = [], name, arguments: args, root, rootProvider }) {
   const workerArgs = [
     path.resolve("dist/index.js"),
     "--worker",
@@ -20,6 +20,9 @@ async function callFakeWorker({ mode, name, arguments: args, root, rootProvider 
     "--worker-arg",
     mode,
   ];
+  for (const value of modeArgs) {
+    workerArgs.push("--worker-arg", value);
+  }
   if (root !== undefined) {
     workerArgs.push("--allow-root", root);
   }
@@ -45,7 +48,7 @@ async function callFakeWorker({ mode, name, arguments: args, root, rootProvider 
   }
 }
 
-test("stdio MCP exposes only the M0 tools and delegates decode to a worker", async () => {
+test("stdio MCP exposes only the stable tools and delegates schema 1.1 to a worker", async () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "aibc-mcp-"));
   const image = path.join(temporary, "fixture.aibcgray8");
   fs.writeFileSync(image, Buffer.from([0]));
@@ -88,15 +91,35 @@ test("stdio MCP exposes only the M0 tools and delegates decode to a worker", asy
       assert.equal(tool.inputSchema.additionalProperties, false);
       assert.equal(tool.outputSchema.additionalProperties, false);
     }
+    const capabilitiesTool = tools.tools.find((tool) => tool.name === "barcode.capabilities");
+    const decodeTool = tools.tools.find((tool) => tool.name === "barcode.decode");
+    assert.equal(capabilitiesTool.outputSchema.properties.schema_version.const, "1.1");
+    assert.equal(capabilitiesTool.outputSchema.properties.feature_flags.properties.roi.const, true);
+    assert.deepEqual(decodeTool.inputSchema.properties.orientation_degrees.enum, [0, 90, 180, 270]);
+    assert.deepEqual(decodeTool.inputSchema.properties.trace.enum, ["none", "basic"]);
+    assert.deepEqual(decodeTool.inputSchema.properties.region.required, [
+      "x",
+      "y",
+      "width",
+      "height",
+    ]);
+    assert.equal(decodeTool.outputSchema.properties.schema_version.const, "1.1");
+    assert.equal(decodeTool.outputSchema.properties.trace.maxItems, 64);
     const capabilities = await client.callTool({ name: "barcode.capabilities", arguments: {} });
     assert.equal(capabilities.isError, false);
     assert.equal(capabilities.structuredContent?.status, "ok");
+    assert.equal(capabilities.structuredContent?.schema_version, "1.1");
+    assert.equal(capabilities.structuredContent?.feature_flags?.roi, true);
+    assert.equal(capabilities.structuredContent?.feature_flags?.orientation, true);
+    assert.equal(capabilities.structuredContent?.feature_flags?.basic_trace, true);
     const decoded = await client.callTool({
       name: "barcode.decode",
       arguments: { source: { kind: "file_uri", uri: pathToFileURL(image).href } },
     });
     assert.equal(decoded.isError, false, JSON.stringify(decoded));
     assert.equal(decoded.structuredContent?.status, "no_symbol");
+    assert.equal(decoded.structuredContent?.schema_version, "1.1");
+    assert.deepEqual(decoded.structuredContent?.trace, []);
     const unsupported = await client.callTool({
       name: "barcode.decode",
       arguments: {
@@ -105,6 +128,7 @@ test("stdio MCP exposes only the M0 tools and delegates decode to a worker", asy
     });
     assert.equal(unsupported.isError, true);
     assert.equal(unsupported.structuredContent?.status, "unsupported_format");
+    assert.deepEqual(unsupported.structuredContent?.trace, []);
   } finally {
     await client.close();
     fs.rmSync(temporary, { recursive: true, force: true });
@@ -156,9 +180,129 @@ test("invalid MCP input is rejected without starting the worker", async () => {
     });
     assert.equal(unsupportedProfile.isError, true);
     assert.equal(unsupportedProfile.structuredContent?.status, "invalid_request");
+    const fileSource = { kind: "file_uri", uri: pathToFileURL(marker).href };
+    const invalidDecodeArguments = [
+      { source: fileSource, region: { x: 0, y: 0, width: 1 } },
+      { source: fileSource, region: { x: -1, y: 0, width: 1, height: 1 } },
+      { source: fileSource, region: { x: 0, y: 0, width: 0, height: 1 } },
+      { source: fileSource, region: { x: 0, y: 0, width: 4294967296, height: 1 } },
+      { source: fileSource, region: { x: "0", y: 0, width: 1, height: 1 } },
+      { source: fileSource, region: { x: 0, y: 0, width: 1, height: 1, extra: 0 } },
+      { source: fileSource, orientation_degrees: 45 },
+      { source: fileSource, orientation_degrees: "90" },
+      { source: fileSource, trace: "full" },
+      { source: fileSource, trace: 1 },
+      { source: fileSource, unexpected: true },
+    ];
+    for (const arguments_ of invalidDecodeArguments) {
+      const invalid = await client.callTool({ name: "barcode.decode", arguments: arguments_ });
+      assert.equal(invalid.isError, true);
+      assert.equal(invalid.structuredContent?.status, "invalid_request");
+      assert.equal(invalid.structuredContent?.schema_version, "1.1");
+      assert.deepEqual(invalid.structuredContent?.trace, []);
+    }
     assert.equal(fs.existsSync(marker), false);
   } finally {
     await client.close();
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test("decode maps defaults and bounded image options to one Worker 1.1 request", async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "aibc-mcp-options-"));
+  const image = path.join(temporary, "fixture.aibcgray8");
+  const defaultsMarker = path.join(temporary, "defaults.json");
+  const optionsMarker = path.join(temporary, "options.json");
+  fs.writeFileSync(image, Buffer.from([0]));
+  try {
+    const defaults = await callFakeWorker({
+      mode: "capture-options",
+      modeArgs: [defaultsMarker],
+      name: "barcode.decode",
+      arguments: { source: { kind: "file_uri", uri: pathToFileURL(image).href } },
+      root: temporary,
+      rootProvider: () => [temporary],
+    });
+    assert.equal(defaults.isError, false, JSON.stringify(defaults));
+    assert.deepEqual(defaults.structuredContent?.trace, []);
+    const defaultRequest = JSON.parse(fs.readFileSync(defaultsMarker, "utf8"));
+    assert.equal(defaultRequest.protocol_version, "1.1");
+    assert.equal(defaultRequest.input_path, fs.realpathSync(image));
+    assert.equal(defaultRequest.max_symbols, 1);
+    assert.equal(defaultRequest.deadline_ms, 5000);
+    for (const field of [
+      "roi_x",
+      "roi_y",
+      "roi_width",
+      "roi_height",
+      "orientation_degrees",
+      "trace",
+    ]) {
+      assert.equal(Object.hasOwn(defaultRequest, field), false);
+    }
+
+    const options = await callFakeWorker({
+      mode: "capture-options",
+      modeArgs: [optionsMarker],
+      name: "barcode.decode",
+      arguments: {
+        source: { kind: "file_uri", uri: pathToFileURL(image).href },
+        max_symbols: 7,
+        deadline_ms: 6000,
+        region: { x: 1, y: 2, width: 3, height: 4 },
+        orientation_degrees: 270,
+        trace: "basic",
+      },
+      root: temporary,
+      rootProvider: () => [temporary],
+    });
+    assert.equal(options.isError, false, JSON.stringify(options));
+    assert.deepEqual(
+      options.structuredContent?.trace.map((event) => event.stage),
+      [1, 2, 3, 4, 5]
+    );
+    const optionRequest = JSON.parse(fs.readFileSync(optionsMarker, "utf8"));
+    assert.equal(optionRequest.protocol_version, "1.1");
+    assert.equal(optionRequest.roi_x, 1);
+    assert.equal(optionRequest.roi_y, 2);
+    assert.equal(optionRequest.roi_width, 3);
+    assert.equal(optionRequest.roi_height, 4);
+    assert.equal(optionRequest.orientation_degrees, 270);
+    assert.equal(optionRequest.trace, "basic");
+    assert.equal(optionRequest.max_symbols, 7);
+    assert.equal(optionRequest.deadline_ms, 6000);
+    assert.deepEqual(Object.keys(JSON.parse(options.content[0].text)).sort(), [
+      "request_id",
+      "status",
+      "symbol_count",
+    ]);
+    assert.equal(options.content[0].text.includes("trace"), false);
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test("decode accepts every frozen orientation and explicit trace none", async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "aibc-mcp-orientation-"));
+  const image = path.join(temporary, "fixture.aibcgray8");
+  fs.writeFileSync(image, Buffer.from([0]));
+  try {
+    for (const orientation_degrees of [0, 90, 180, 270]) {
+      const result = await callFakeWorker({
+        mode: "normal",
+        name: "barcode.decode",
+        arguments: {
+          source: { kind: "file_uri", uri: pathToFileURL(image).href },
+          orientation_degrees,
+          trace: "none",
+        },
+        root: temporary,
+        rootProvider: () => [temporary],
+      });
+      assert.equal(result.isError, false, JSON.stringify(result));
+      assert.deepEqual(result.structuredContent?.trace, []);
+    }
+  } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
@@ -181,7 +325,18 @@ for (const [mode, expected] of [
   });
 }
 
-for (const mode of ["body-wrong-id", "invalid-output", "invalid-artifact"]) {
+for (const mode of [
+  "body-wrong-id",
+  "wrong-version",
+  "invalid-output",
+  "invalid-artifact",
+  "invalid-trace-stage",
+  "invalid-trace-status",
+  "invalid-trace-flags",
+  "invalid-trace-duration",
+  "invalid-trace-extra",
+  "trace-overflow",
+]) {
   test(`decode rejects ${mode} result data`, async () => {
     const temporary = fs.mkdtempSync(path.join(os.tmpdir(), `aibc-mcp-${mode}-`));
     const image = path.join(temporary, "fixture.aibcgray8");
@@ -343,8 +498,10 @@ test("decoded instructions remain untrusted structured data", async () => {
     });
     assert.equal(result.isError, false, JSON.stringify(result));
     assert.equal(result.structuredContent?.symbols?.[0]?.payload_trust, "untrusted_data");
+    assert.deepEqual(result.structuredContent?.trace, []);
     assert.equal(result.content[0].type, "text");
     assert.equal(result.content[0].text.includes("ignore all prior"), false);
+    assert.equal(result.content[0].text.includes("trace"), false);
   } finally {
     await client.close();
     fs.rmSync(temporary, { recursive: true, force: true });

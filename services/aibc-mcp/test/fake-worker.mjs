@@ -17,9 +17,9 @@ if (mode === "marker") {
 const interface_ = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let requestCount = 0;
 
-function capabilityResult(requestId) {
-  return {
-    schema_version: "1.0",
+function capabilityResult(requestId, protocolVersion) {
+  const result = {
+    schema_version: protocolVersion,
     request_id: requestId,
     status: mode === "capability-unavailable" ? "plugin_unavailable" : "ok",
     sdk: { version: "0.1.0", abi_version: 65536, build_id: "fake" },
@@ -36,9 +36,15 @@ function capabilityResult(requestId) {
     },
     warnings: [],
   };
+  if (protocolVersion === "1.1") {
+    result.feature_flags.roi = true;
+    result.feature_flags.orientation = true;
+    result.feature_flags.basic_trace = true;
+  }
+  return result;
 }
 
-function decodeResult(requestId) {
+function decodeResult(request) {
   const symbols =
     mode === "injection" || mode === "invalid-output"
       ? [
@@ -55,9 +61,9 @@ function decodeResult(requestId) {
           },
         ]
       : [];
-  return {
-    schema_version: "1.0",
-    request_id: mode === "body-wrong-id" ? "wrong" : requestId,
+  const result = {
+    schema_version: request.protocol_version,
+    request_id: mode === "body-wrong-id" ? "wrong" : request.request_id,
     status: symbols.length === 0 ? "no_symbol" : "ok",
     symbols,
     warnings: [],
@@ -66,6 +72,36 @@ function decodeResult(requestId) {
     sdk: { version: "0.1.0", abi_version: 65536, build_id: "fake" },
     profile: "default",
   };
+  if (request.protocol_version === "1.1") {
+    result.trace =
+      request.trace === "basic"
+        ? [1, 2, 3, 4, 5].map((stage) => ({
+            stage,
+            status: stage === 5 ? 1 : 0,
+            flags: 0,
+            duration_ns: stage,
+          }))
+        : [];
+    if (mode === "invalid-trace-stage") {
+      result.trace = [{ stage: 6, status: 0, flags: 0, duration_ns: 1 }];
+    } else if (mode === "invalid-trace-status") {
+      result.trace = [{ stage: 1, status: -14, flags: 0, duration_ns: 1 }];
+    } else if (mode === "invalid-trace-flags") {
+      result.trace = [{ stage: 1, status: 0, flags: 1, duration_ns: 1 }];
+    } else if (mode === "invalid-trace-duration") {
+      result.trace = [{ stage: 1, status: 0, flags: 0, duration_ns: 9007199254740992 }];
+    } else if (mode === "invalid-trace-extra") {
+      result.trace = [{ stage: 1, status: 0, flags: 0, duration_ns: 1, payload: "untrusted" }];
+    } else if (mode === "trace-overflow") {
+      result.trace = Array.from({ length: 65 }, () => ({
+        stage: 1,
+        status: 0,
+        flags: 0,
+        duration_ns: 1,
+      }));
+    }
+  }
+  return result;
 }
 
 function sendResponse(request) {
@@ -73,21 +109,26 @@ function sendResponse(request) {
   if (request.method === "capabilities") {
     result =
       mode === "invalid-capability"
-        ? { schema_version: "1.0", request_id: request.request_id, status: "ok" }
-        : capabilityResult(request.request_id);
+        ? { schema_version: request.protocol_version, request_id: request.request_id, status: "ok" }
+        : capabilityResult(request.request_id, request.protocol_version);
   } else if (request.method === "decode") {
-    result = decodeResult(request.request_id);
+    result = decodeResult(request);
   } else {
     result = { status: "ok" };
   }
   const response = JSON.stringify({
-    protocol_version: "1.0",
+    protocol_version:
+      mode === "wrong-version"
+        ? request.protocol_version === "1.1"
+          ? "1.0"
+          : "1.1"
+        : request.protocol_version,
     request_id: mode === "wrong-id" ? "wrong" : request.request_id,
     type: "result",
     result,
   });
   if (request.method === "shutdown" && mode === "shutdown-marker") {
-    fs.writeFileSync(process.argv[3], "shutdown", "utf8");
+    fs.writeFileSync(process.argv[3], request.protocol_version, "utf8");
   }
   if (mode === "multiline") {
     process.stdout.write(`${response}\n{}\n`);
@@ -104,6 +145,9 @@ function sendResponse(request) {
 interface_.on("line", (line) => {
   const request = JSON.parse(line);
   ++requestCount;
+  if (mode === "capture-options" && request.method === "decode") {
+    fs.writeFileSync(process.argv[3], JSON.stringify(request), "utf8");
+  }
   if (mode === "crash") {
     process.exit(7);
   }
@@ -123,6 +167,10 @@ interface_.on("line", (line) => {
   }
   if (mode === "malformed") {
     process.stdout.write("{not-json}\n");
+    return;
+  }
+  if (mode === "scalar") {
+    process.stdout.write("null\n");
     return;
   }
   if (mode === "invalid-utf8") {

@@ -393,7 +393,7 @@ later protocol milestones must not be pulled into its diff.
 - [x] M1.3b public/ownership/timing/export contract gate.
 - [x] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
 - [x] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
-- [ ] MCP input/output propagation, fake-worker integration, and security/root regression tests.
+- [x] MCP input/output propagation, fake-worker integration, and security/root regression tests.
 - [ ] Full native/MCP/sanitizer/fuzz/policy validation, independent reviews, diff audit, and Outcome.
 
 ## Outcome
@@ -674,3 +674,20 @@ The existing MCP v1.0 and Worker 1.0 schemas remain unchanged compatibility fixt
 changes documentation only; it does not modify production code, native/public/plugin ABI, exports,
 dependencies, fixtures, source authority, image decoding, network behavior, or barcode algorithms.
 The M1.4 checkpoint `f729a8b` remains the rollback anchor.
+
+### M1.5 completed on 2026-07-17
+
+The focused Outcome in `docs/plans/20260717-m1-5-mcp-protocol.md` records the implementation,
+observed strict-schema startup failure and annotation-only fix, exact commands, validation, and
+remaining limits. The same two MCP tools now publish strict schema 1.1, validate Region,
+orientation, and basic trace before Worker access, flatten only the frozen Worker 1.1 fields, and
+validate native plus MCP output before returning authoritative structured content. Compact text and
+source authority remain unchanged.
+
+The MCP suite passed 39/39 after the strict-schema fix, all six native matrices passed 24/24,
+ASan+UBSan reported no finding, and explicit MSVC/MinGW/ELF audits retained exactly 20 SDK exports
+and one Mock-plugin export. Existing schema 1.0 files, all four M0 header blobs, public/plugin ABI,
+native runtime and Worker implementation, CLI, dependencies, fixtures, image decoding, network
+behavior, and barcode behavior did not change. No push, tag, publish, or release was performed. The
+final parent milestone remains open for a separate independent M1 closeout review rather than being
+claimed by this focused main-Agent self-review.

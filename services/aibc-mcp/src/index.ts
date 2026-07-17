@@ -31,6 +31,8 @@ interface Schemas {
   validateCapabilitiesOutput: ValidateFunction;
   validateDecodeInput: ValidateFunction;
   validateDecodeOutput: ValidateFunction;
+  validateNativeCapabilities: ValidateFunction;
+  validateNativeDecode: ValidateFunction;
   validateWorkerRequest: ValidateFunction;
   validateWorkerResponse: ValidateFunction;
 }
@@ -76,12 +78,14 @@ function loadSchemas(): Schemas {
     path.join(mcpRoot, "barcode.capabilities.input.v1.schema.json")
   );
   const capabilitiesOutput = readJson(
-    path.join(mcpRoot, "barcode.capabilities.output.v1.schema.json")
+    path.join(mcpRoot, "barcode.capabilities.output.v1.1.schema.json")
   );
-  const decodeInput = readJson(path.join(mcpRoot, "barcode.decode.input.v1.schema.json"));
-  const decodeOutput = readJson(path.join(mcpRoot, "barcode.decode.output.v1.schema.json"));
-  const workerRequest = readJson(path.join(nativeRoot, "worker-request.v1.schema.json"));
-  const workerResponse = readJson(path.join(nativeRoot, "worker-response.v1.schema.json"));
+  const decodeInput = readJson(path.join(mcpRoot, "barcode.decode.input.v1.1.schema.json"));
+  const decodeOutput = readJson(path.join(mcpRoot, "barcode.decode.output.v1.1.schema.json"));
+  const nativeCapabilities = readJson(path.join(nativeRoot, "capabilities.v1.1.schema.json"));
+  const nativeDecode = readJson(path.join(nativeRoot, "decode-result.v1.1.schema.json"));
+  const workerRequest = readJson(path.join(nativeRoot, "worker-request.v1.1.schema.json"));
+  const workerResponse = readJson(path.join(nativeRoot, "worker-response.v1.1.schema.json"));
   const ajv = new Ajv2020({
     strict: true,
     allErrors: true,
@@ -98,6 +102,8 @@ function loadSchemas(): Schemas {
     validateCapabilitiesOutput: ajv.compile(capabilitiesOutput),
     validateDecodeInput: ajv.compile(decodeInput),
     validateDecodeOutput: ajv.compile(decodeOutput),
+    validateNativeCapabilities: ajv.compile(nativeCapabilities),
+    validateNativeDecode: ajv.compile(nativeDecode),
     validateWorkerRequest: ajv.compile(workerRequest),
     validateWorkerResponse: ajv.compile(workerResponse),
   };
@@ -203,13 +209,14 @@ function resolveFileUri(uri: string, roots: string[]): string | undefined {
 
 function decodeFailure(requestId: string, status: string): JsonObject {
   return {
-    schema_version: "1.0",
+    schema_version: "1.1",
     request_id: requestId,
     status,
     symbols: [],
     warnings: [],
     limits_applied: [],
     artifacts: [],
+    trace: [],
     sdk: { version: "unknown", abi_version: 0, build_id: "unknown" },
     profile: "default",
   };
@@ -217,7 +224,7 @@ function decodeFailure(requestId: string, status: string): JsonObject {
 
 function capabilitiesFailure(requestId: string, status: string): JsonObject {
   return {
-    schema_version: "1.0",
+    schema_version: "1.1",
     request_id: requestId,
     status,
     sdk: { version: "unknown", abi_version: 0, build_id: "unknown" },
@@ -231,6 +238,9 @@ function capabilitiesFailure(requestId: string, status: string): JsonObject {
       native_decoding: false,
       image_file_decoding: false,
       network_access: false,
+      roi: true,
+      orientation: true,
+      basic_trace: true,
     },
     warnings: [],
   };
@@ -397,14 +407,15 @@ async function main(): Promise<void> {
       }
       try {
         const response = await requestWorker(
-          { protocol_version: "1.0", request_id: requestId, method: "capabilities" },
+          { protocol_version: "1.1", request_id: requestId, method: "capabilities" },
           requestId,
           5000
         );
         if (
           response.type !== "result" ||
           !isObject(response.result) ||
-          response.result.request_id !== requestId
+          response.result.request_id !== requestId ||
+          !schemas.validateNativeCapabilities(response.result)
         ) {
           return validatedResultFor(
             capabilitiesFailure(requestId, "worker_failed"),
@@ -472,24 +483,33 @@ async function main(): Promise<void> {
     }
     const maxSymbols = typeof args.max_symbols === "number" ? args.max_symbols : 1;
     const deadlineMs = typeof args.deadline_ms === "number" ? args.deadline_ms : 5000;
+    const workerRequest: JsonObject = {
+      protocol_version: "1.1",
+      request_id: requestId,
+      method: "decode",
+      input_path: inputPath,
+      max_symbols: maxSymbols,
+      deadline_ms: deadlineMs,
+    };
+    if (isObject(args.region)) {
+      workerRequest.roi_x = args.region.x;
+      workerRequest.roi_y = args.region.y;
+      workerRequest.roi_width = args.region.width;
+      workerRequest.roi_height = args.region.height;
+    }
+    if (typeof args.orientation_degrees === "number") {
+      workerRequest.orientation_degrees = args.orientation_degrees;
+    }
+    if (typeof args.trace === "string") {
+      workerRequest.trace = args.trace;
+    }
     try {
-      const response = await requestWorker(
-        {
-          protocol_version: "1.0",
-          request_id: requestId,
-          method: "decode",
-          input_path: inputPath,
-          max_symbols: maxSymbols,
-          deadline_ms: deadlineMs,
-        },
-        requestId,
-        deadlineMs,
-        allowedRoots
-      );
+      const response = await requestWorker(workerRequest, requestId, deadlineMs, allowedRoots);
       if (
         response.type !== "result" ||
         !isObject(response.result) ||
         response.result.request_id !== requestId ||
+        !schemas.validateNativeDecode(response.result) ||
         !schemas.validateDecodeOutput(response.result)
       ) {
         return validatedResultFor(

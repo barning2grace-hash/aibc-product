@@ -34,13 +34,21 @@
         {
           "if": {
             "anyOf": [
-              { "required": ["roi_x"] },
-              { "required": ["roi_y"] },
-              { "required": ["roi_width"] },
-              { "required": ["roi_height"] }
+              { "properties": { "roi_x": {} }, "required": ["roi_x"] },
+              { "properties": { "roi_y": {} }, "required": ["roi_y"] },
+              { "properties": { "roi_width": {} }, "required": ["roi_width"] },
+              { "properties": { "roi_height": {} }, "required": ["roi_height"] }
             ]
           },
-          "then": { "required": ["roi_x", "roi_y", "roi_width", "roi_height"] }
+          "then": {
+            "properties": {
+              "roi_x": {},
+              "roi_y": {},
+              "roi_width": {},
+              "roi_height": {}
+            },
+            "required": ["roi_x", "roi_y", "roi_width", "roi_height"]
+          }
         }
       ]
     }

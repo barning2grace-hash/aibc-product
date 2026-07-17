@@ -101,6 +101,9 @@ text remains `{status,request_id,symbol_count}` and does not repeat trace or pay
 
 - `docs/plans/20260716-m1-image-foundations.md`: record the M1.5 gate and completion.
 - `schemas/mcp/*.v1.1.schema.json`: add the three strict MCP schemas.
+- `schemas/native/worker-request.v1.1.schema.json`: add annotation-only property declarations in
+  the existing ROI all-or-none condition so the frozen instance contract compiles under Ajv
+  `strictRequired`; do not change its accepted instance set.
 - `services/aibc-mcp/src/index.ts`: load 1.1 schemas, build Worker 1.1 requests, emit 1.1 failures,
   and validate native/MCP results.
 - `services/aibc-mcp/src/worker-manager.ts`: revision-aware pending response and shutdown matching.
@@ -151,13 +154,95 @@ M1.4 recovery point.
 ## Milestones
 
 - [x] Freeze MCP input/output, Worker revision, mapping, security, and test contracts.
-- [ ] Add strict MCP schema 1.1 documents without widening v1.0.
-- [ ] Implement WorkerManager revision matching and MCP Worker 1.1 propagation.
-- [ ] Add fake-Worker, stdio, malformed-trace, pre-spawn, and compatibility tests.
-- [ ] Run full local quality gates and review the complete diff.
-- [ ] Record Outcome and create an independent local M1.5 checkpoint; do not push or release.
+- [x] Add strict MCP schema 1.1 documents without widening v1.0.
+- [x] Implement WorkerManager revision matching and MCP Worker 1.1 propagation.
+- [x] Add fake-Worker, stdio, malformed-trace, pre-spawn, and compatibility tests.
+- [x] Run full local quality gates and review the complete diff.
+- [x] Record Outcome and create an independent local M1.5 checkpoint; do not push or release.
 
 ## Outcome
 
-To be completed after implementation with exact commands, results, deviations, remaining risks,
-and the next safe requirement boundary.
+### M1.5 completed on 2026-07-17
+
+The stdio MCP service now publishes closed schema 1.1 definitions for the same two tools and sends
+only Worker protocol 1.1 production requests. `barcode.decode` validates the complete nested Region,
+the four frozen orientations, and `trace: none|basic` before root or Worker access, then maps them to
+the six frozen flat Worker fields. Omitted values remain omitted. Capabilities and decode results are
+validated first against native 1.1 and then against the MCP output schema. Adapter-generated errors
+are also schema 1.1. Compact text remains exactly status, request ID, and symbol count; trace and
+payload stay only in authoritative structured content.
+
+WorkerManager still supports direct protocol 1.0 compatibility calls and now records the exact
+revision for each pending request and clean shutdown. It rejects unsupported request revisions,
+scalar/malformed/invalid-UTF-8/oversized/multiline output, wrong IDs, wrong revisions, and invalid
+envelopes before resolving a request. The absolute executable, argv-array, `shell:false`, hidden
+window, minimal environment, bounded line, serialized generation, deadline, root-replacement, and
+stderr-suppression controls are unchanged.
+
+Three self-contained Draft 2020-12 MCP schema 1.1 files were added. All existing MCP and native
+schema 1.0 files remained byte-unchanged compatibility fixtures. One implementation-time deviation
+was necessary: the already checked-in Worker 1.1 request schema used conditional `required` keywords
+without local `properties` annotations. It passed Draft meta-validation but Ajv `strictRequired`
+rejected it during service startup. Empty property annotations were added only inside the existing
+ROI `if`/`then` branches; they do not alter the set of accepted instances and allow the production
+Ajv configuration to remain fully `strict:true` rather than disabling a strict check.
+
+The focused MCP commands were:
+
+```text
+npm exec prettier -- --write src/index.ts src/worker-manager.ts test/fake-worker.mjs test/mcp.test.mjs test/worker-manager.test.mjs ../../schemas/mcp/barcode.capabilities.output.v1.1.schema.json ../../schemas/mcp/barcode.decode.input.v1.1.schema.json ../../schemas/mcp/barcode.decode.output.v1.1.schema.json
+node --check test/fake-worker.mjs
+node --check test/mcp.test.mjs
+node --check test/worker-manager.test.mjs
+npm run typecheck
+npm run lint
+npm run format:check
+npm run build
+npm test
+```
+
+Typecheck, lint, format, build, and syntax checks passed. The first complete test run passed all 18
+WorkerManager tests but failed 21 MCP integration tests because the strict schema compilation above
+closed the server during startup. No assertion was weakened. After the annotation-only schema fix,
+the complete suite passed 39/39. It covers exact tools/list schemas and annotations, defaults and
+combined option flattening, every orientation, trace none/basic, pre-spawn malformed Region and
+unknown-field rejection, native/MCP output validation, wrong revision/ID, malformed trace values and
+65-event overflow, crash, timeout, output-size and UTF-8 limits, root revocation, unique IDs, minimal
+environment, revision-matched shutdown, and prompt-injection data isolation.
+
+All existing native build and test matrices were then revalidated with:
+
+```text
+& cmd.exe /d /s /c '"C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul && cmake --build build/msvc-debug --config Debug --parallel'
+& cmd.exe /d /s /c '"C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul && cmake --build build/msvc-release --config Release --parallel'
+cmake --build build/mingw-debug --parallel
+cmake --build build/mingw-release --parallel
+wsl.exe -- bash -lc '/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build /mnt/d/work/aibc_codex_bootstrap/product/build/wsl-gcc-release --parallel'
+wsl.exe -- bash -lc '/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/cmake-3.31.8-linux-x86_64/bin/cmake --build /mnt/d/work/aibc_codex_bootstrap/product/build/wsl-gcc-sanitized --parallel'
+ctest --test-dir build/msvc-debug -C Debug --output-on-failure --timeout 120
+ctest --test-dir build/msvc-release -C Release --output-on-failure --timeout 120
+ctest --test-dir build/mingw-debug --output-on-failure --timeout 120
+ctest --test-dir build/mingw-release --output-on-failure --timeout 120
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-release --output-on-failure --timeout 120
+wsl.exe --cd D:\work\aibc_codex_bootstrap\product -- env PYTHONPATH=/mnt/d/work/aibc_codex_bootstrap/product/build/toolchain/wsl-python ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./build/toolchain/cmake-3.31.8-linux-x86_64/bin/ctest --test-dir build/wsl-gcc-sanitized --output-on-failure --timeout 120
+```
+
+All six matrices passed 24/24. The ASan+UBSan run reported no finding. These suites include the M0
+C11/C++17 clients, current Host to M0 plugin, M0 Host to current plugin, ABI manifests, ownership and
+input boundaries, plugin lifecycle/conformance, CLI schemas, Worker protocol 1.0/1.1 negatives,
+fuzz smoke, policy, and export checks.
+
+Explicit `tools/check_exports.py` audits passed for MSVC, MinGW, and ELF: every SDK binary exported
+exactly the 20 allowlisted symbols and every Mock plugin exported only `aibc_plugin_query`. Draft
+2020-12 meta-validation passed all 16 native and MCP schemas. The final gates also passed
+`python tools/check_policy.py --root .`, `git diff --check`, the production/ABI/dependency and schema
+1.0 no-change guard, and exact blob comparison of all four frozen M0 headers against checkpoint
+`19cb05625059d25d66cedc210f8b789cb27e4bdc`.
+
+There was no public C/C++ or plugin ABI, native runtime behavior, CLI/Worker native implementation,
+export, dependency/lockfile, fixture, source authority, image decoding, network, or barcode-algorithm
+change. Linux Clang and remote GitHub Actions were not run locally; the checked-in CI remains their
+execution authority. The local implementation checkpoint uses message
+`feat: propagate image options through MCP 1.1`; it was not pushed, tagged, published, or released.
+The next safe boundary is an M1 closeout-only independent review of the complete milestone and CI
+configuration, with no new feature, ABI, protocol, dependency, or algorithm work.
