@@ -373,7 +373,7 @@ void* open_module(const std::filesystem::path& path, int& retained_descriptor) n
     if (descriptor < 0) {
         return nullptr;
     }
-    struct stat metadata{};
+    struct stat metadata {};
     if (::fstat(descriptor, &metadata) != 0 || !S_ISREG(metadata.st_mode)) {
         (void)::close(descriptor);
         return nullptr;

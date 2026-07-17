@@ -41,6 +41,11 @@ set_tests_properties(abi_m0_c_client_current_sdk PROPERTIES
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:aibc>"
 )
 
+# The sources remain C11; Clang's instrumented C++ SDK additionally needs its C++ UBSan runtime.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND AIBC_ENABLE_UBSAN)
+    set_target_properties(aibc_c_api_compile aibc_m0_c_client PROPERTIES LINKER_LANGUAGE CXX)
+endif()
+
 add_executable(aibc_m0_cpp_client abi/m0_cpp_client.cpp)
 set_target_properties(aibc_m0_cpp_client PROPERTIES
     CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
@@ -67,6 +72,10 @@ target_include_directories(aibc_m0_compat_plugin PRIVATE "${AIBC_M0_BASELINE_INC
 aibc_apply_warnings(aibc_m0_compat_plugin)
 aibc_apply_sanitizers(aibc_m0_compat_plugin)
 aibc_apply_hidden_visibility(aibc_m0_compat_plugin)
+aibc_configure_exports(aibc_m0_compat_plugin
+    "${CMAKE_SOURCE_DIR}/exports/aibc_mock_decoder.def"
+    "${CMAKE_SOURCE_DIR}/exports/aibc_mock_decoder.map"
+)
 
 add_executable(aibc_current_host_m0_plugin abi/current_host_m0_plugin.cpp)
 set_target_properties(aibc_current_host_m0_plugin PROPERTIES

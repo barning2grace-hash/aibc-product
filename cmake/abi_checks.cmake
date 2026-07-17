@@ -7,8 +7,11 @@ function(aibc_configure_exports target windows_def elf_map)
     elseif(UNIX AND NOT APPLE)
         target_link_options(${target} PRIVATE
             "-Wl,--version-script=${elf_map}"
-            -Wl,--no-undefined
         )
+        if(NOT (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND
+                (AIBC_ENABLE_ASAN OR AIBC_ENABLE_UBSAN)))
+            target_link_options(${target} PRIVATE -Wl,--no-undefined)
+        endif()
     endif()
 endfunction()
 function(aibc_add_export_check sdk_target sdk_allow plugin_target plugin_allow)

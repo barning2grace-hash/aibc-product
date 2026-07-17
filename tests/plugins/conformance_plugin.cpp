@@ -26,7 +26,7 @@ constexpr char kFingerprint[] = "aibc-owned-test-plugin";
 constexpr char kSymbology[] = "aibc_test_symbol";
 constexpr aibc_v1_pixel_format kFormats[] = {AIBC_PIXEL_FORMAT_GRAY8};
 std::atomic_uint g_active_calls{0};
-std::atomic_bool g_lifecycle_violation{false};
+[[maybe_unused]] std::atomic_bool g_lifecycle_violation{false};
 
 bool serialized_lifecycle_section() noexcept {
     if constexpr (AIBC_TEST_THREAD_MODEL == AIBC_THREAD_MODEL_GLOBAL_SERIAL) {

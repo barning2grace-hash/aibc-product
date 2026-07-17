@@ -262,8 +262,8 @@ std::optional<std::filesystem::path> final_path_from_descriptor(int descriptor) 
 }
 
 bool root_path_matches_descriptor(const AuthorizedRoot& root) {
-    struct stat frozen_metadata{};
-    struct stat path_metadata{};
+    struct stat frozen_metadata {};
+    struct stat path_metadata {};
     return ::fstat(static_cast<int>(root.native_handle()), &frozen_metadata) == 0 &&
            ::lstat(root.path().c_str(), &path_metadata) == 0 && S_ISDIR(path_metadata.st_mode) &&
            frozen_metadata.st_dev == path_metadata.st_dev &&
@@ -330,7 +330,7 @@ aibc_v1_status read_authorized_file(const std::filesystem::path& input,
         error_code = "source_unavailable";
         return AIBC_STATUS_IO_ERROR;
     }
-    struct stat metadata{};
+    struct stat metadata {};
     if (::fstat(descriptor.get(), &metadata) != 0 || !S_ISREG(metadata.st_mode)) {
         error_code = "source_unavailable";
         return AIBC_STATUS_IO_ERROR;
@@ -413,7 +413,7 @@ bool freeze_authorized_root(const std::filesystem::path& input, AuthorizedRoot& 
         if (descriptor.get() < 0) {
             return false;
         }
-        struct stat metadata{};
+        struct stat metadata {};
         if (::fstat(descriptor.get(), &metadata) != 0 || !S_ISDIR(metadata.st_mode)) {
             return false;
         }
