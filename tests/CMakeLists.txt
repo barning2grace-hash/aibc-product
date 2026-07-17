@@ -331,6 +331,60 @@ add_test(NAME negative_worker_protocol
 )
 set_tests_properties(negative_worker_protocol PROPERTIES LABELS "negative;integration")
 
+add_test(NAME unit_install_manifest
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_create_install_manifest.py"
+            --tool "${CMAKE_SOURCE_DIR}/tools/create_install_manifest.py"
+)
+set_tests_properties(unit_install_manifest PROPERTIES LABELS "unit;negative;release")
+
+add_test(NAME integration_release_metadata
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_release_metadata.py"
+            --root "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(integration_release_metadata PROPERTIES LABELS "integration;release")
+
+if(NOT AIBC_ENABLE_ASAN AND NOT AIBC_ENABLE_UBSAN)
+    set(AIBC_INSTALL_TEST_ARGUMENTS
+        --cmake "${CMAKE_COMMAND}"
+        --python "${Python3_EXECUTABLE}"
+        --build-dir "${CMAKE_BINARY_DIR}"
+        --source-dir "${CMAKE_SOURCE_DIR}"
+        --consumer-source "${CMAKE_CURRENT_SOURCE_DIR}/package"
+        --work-dir "${CMAKE_CURRENT_BINARY_DIR}/install-tree-$<CONFIG>"
+        --manifest-tool "${CMAKE_SOURCE_DIR}/tools/create_install_manifest.py"
+        --generator "${CMAKE_GENERATOR}"
+        --config "$<CONFIG>"
+        --bindir "${CMAKE_INSTALL_BINDIR}"
+    )
+    if(CMAKE_BUILD_TYPE)
+        list(APPEND AIBC_INSTALL_TEST_ARGUMENTS --build-type "${CMAKE_BUILD_TYPE}")
+    endif()
+    if(CMAKE_GENERATOR_PLATFORM)
+        list(APPEND AIBC_INSTALL_TEST_ARGUMENTS --generator-platform "${CMAKE_GENERATOR_PLATFORM}")
+    endif()
+    if(CMAKE_GENERATOR_TOOLSET)
+        list(APPEND AIBC_INSTALL_TEST_ARGUMENTS --generator-toolset "${CMAKE_GENERATOR_TOOLSET}")
+    endif()
+    if(CMAKE_MAKE_PROGRAM)
+        list(APPEND AIBC_INSTALL_TEST_ARGUMENTS --make-program "${CMAKE_MAKE_PROGRAM}")
+    endif()
+    if(CMAKE_C_COMPILER)
+        list(APPEND AIBC_INSTALL_TEST_ARGUMENTS --c-compiler "${CMAKE_C_COMPILER}")
+    endif()
+    if(CMAKE_CXX_COMPILER)
+        list(APPEND AIBC_INSTALL_TEST_ARGUMENTS --cxx-compiler "${CMAKE_CXX_COMPILER}")
+    endif()
+    add_test(NAME integration_install_tree
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_install_tree.py"
+                ${AIBC_INSTALL_TEST_ARGUMENTS}
+    )
+    set_tests_properties(integration_install_tree PROPERTIES
+        LABELS "integration;release;abi"
+        TIMEOUT 180
+    )
+endif()
+
 add_test(NAME policy_repository
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_policy.py"
             --root "${CMAKE_SOURCE_DIR}"

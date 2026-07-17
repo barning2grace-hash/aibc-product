@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.24)
 
 project(aibc VERSION 0.1.0 LANGUAGES C CXX)
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -60,11 +63,12 @@ add_library(aibc SHARED src/c_api/aibc.cpp)
 target_compile_definitions(aibc PRIVATE AIBC_BUILDING_DLL)
 target_include_directories(aibc PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-    "$<INSTALL_INTERFACE:include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 target_link_libraries(aibc PRIVATE aibc_core)
 target_compile_features(aibc PRIVATE cxx_std_20)
 set_target_properties(aibc PROPERTIES
+    EXPORT_NAME aibc
     VERSION 0.1.0
     SOVERSION 1
     CXX_STANDARD 20
@@ -83,9 +87,10 @@ aibc_configure_exports(aibc
 )
 
 add_library(aibc_cpp INTERFACE)
+set_target_properties(aibc_cpp PROPERTIES EXPORT_NAME cpp)
 target_include_directories(aibc_cpp INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-    "$<INSTALL_INTERFACE:include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 target_link_libraries(aibc_cpp INTERFACE aibc)
 target_compile_features(aibc_cpp INTERFACE cxx_std_17)
@@ -150,10 +155,74 @@ target_compile_features(aibc_worker PRIVATE cxx_std_20)
 aibc_apply_warnings(aibc_worker)
 aibc_apply_sanitizers(aibc_worker)
 
+if(UNIX AND NOT APPLE)
+    set_target_properties(aibc_cli aibc_worker PROPERTIES
+        INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}"
+    )
+endif()
+
 aibc_add_export_check(aibc
     "${CMAKE_CURRENT_SOURCE_DIR}/exports/aibc.allow"
     aibc_mock_decoder
     "${CMAKE_CURRENT_SOURCE_DIR}/exports/aibc_mock_decoder.allow"
+)
+
+set(AIBC_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/AIBC")
+if(WIN32)
+    set(AIBC_INSTALL_PLUGINDIR "${CMAKE_INSTALL_BINDIR}/aibc/plugins")
+else()
+    set(AIBC_INSTALL_PLUGINDIR "${CMAKE_INSTALL_LIBDIR}/aibc/plugins")
+endif()
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AIBCConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/cmake/AIBCConfig.cmake"
+    INSTALL_DESTINATION "${AIBC_INSTALL_CMAKEDIR}"
+)
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/cmake/AIBCConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMinorVersion
+)
+
+install(TARGETS aibc aibc_cpp
+    EXPORT AIBCTargets
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT Runtime
+            NAMELINK_COMPONENT Development
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT Development
+    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+)
+install(TARGETS aibc_cli aibc_worker
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime
+)
+install(TARGETS aibc_mock_decoder
+    RUNTIME DESTINATION "${AIBC_INSTALL_PLUGINDIR}" COMPONENT MockPlugin
+    LIBRARY DESTINATION "${AIBC_INSTALL_PLUGINDIR}" COMPONENT MockPlugin
+)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/aibc"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    COMPONENT Development
+)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/schemas/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/aibc/schemas"
+    COMPONENT Schemas
+)
+install(FILES README.md THIRD_PARTY_NOTICES.md
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/aibc"
+    COMPONENT Documentation
+)
+install(EXPORT AIBCTargets
+    FILE AIBCTargets.cmake
+    NAMESPACE AIBC::
+    DESTINATION "${AIBC_INSTALL_CMAKEDIR}"
+    COMPONENT Development
+)
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/cmake/AIBCConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/cmake/AIBCConfigVersion.cmake"
+    DESTINATION "${AIBC_INSTALL_CMAKEDIR}"
+    COMPONENT Development
 )
 
 if(BUILD_TESTING)
