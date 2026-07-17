@@ -380,11 +380,17 @@ model, ResultSet-owned trace storage/accessors, C++17 wrapper access, and the co
 PE/ELF export-control update from 18 to 20 SDK symbols. It does not include CLI, Worker, or MCP
 protocol propagation; those remain later milestones.
 
+The exact event values, structure layout, event order, timing policy, accessor behavior, ownership,
+export delta, negative tests, and rollback boundary are frozen in
+`docs/plans/20260717-m1-3b-trace-ownership.md`. That focused plan controls the M1.3b implementation;
+later protocol milestones must not be pulled into its diff.
+
 ## Milestones
 
 - [x] M1 contract and frozen M0 ABI/plugin compatibility tests; repository remains M0-buildable.
 - [x] Checked plane/ROI/orientation normalization and call-local workspace with unit tests.
 - [x] M1.3a additive public image options, C++ wrapper, Mock/plugin routing, and M0 compatibility.
+- [x] M1.3b public/ownership/timing/export contract gate.
 - [ ] M1.3b trace ownership, C++ wrapper access, and exact 20-symbol export controls.
 - [ ] CLI and dual Worker 1.0/1.1 behavior with native schemas and negative tests.
 - [ ] MCP input/output propagation, fake-worker integration, and security/root regression tests.
@@ -599,3 +605,17 @@ and the no-change check for `exports/`. No dependency, fixture, trace behavior, 
 protocol, MCP behavior, image-file decoder, or barcode algorithm was added. No push, tag, publish,
 or release was performed. The next safe task is the separately reviewed M1.3b trace-ownership slice;
 M1.4 and later protocol work must not begin before that checkpoint.
+
+### M1.3b contract gate completed on 2026-07-17
+
+The focused plan `docs/plans/20260717-m1-3b-trace-ownership.md` freezes `M1-006` before production
+changes. It defines five stable numeric stages, the pointer-free 24-byte target event view, exact
+event ordering, monotonic informational durations, the 64-event hard cap, ResultSet-owned storage,
+copying accessors, the zero-clock/zero-allocation `trace=none` rule, and the exact two-name export
+delta from 18 to 20 SDK symbols. It also freezes current-header ABI facts, M0 compatibility,
+ownership/boundary/concurrency tests, and six-matrix validation requirements.
+
+This contract gate changes documentation only. It does not enable `AIBC_TRACE_BASIC`, modify a
+public header, production source, export control, plugin, CLI, Worker, MCP, schema, fixture,
+dependency, product version, image decoder, or barcode algorithm. The M1.3a checkpoint `df45007`
+remains the rollback anchor for the separately reviewed implementation.
