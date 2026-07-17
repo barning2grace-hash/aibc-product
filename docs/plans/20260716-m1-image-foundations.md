@@ -634,3 +634,16 @@ suite passed 26/26 after removing a cold-start race from its generation-isolatio
 relaxing the independent queue/deadline assertion. Explicit MSVC, MinGW, and ELF audits confirmed
 20 SDK exports and one Mock-plugin export. No push, tag, publish, or release was performed. M1.4
 remains gated on a separate reviewed execution plan.
+
+### M1.4 contract gate completed on 2026-07-17
+
+The focused plan `docs/plans/20260717-m1-4-cli-worker-protocol.md` freezes the native portion of
+`M1-007` before application or schema changes. It defines strict CLI ROI/orientation/trace syntax,
+separate native schema 1.1 files, exact numeric trace JSON, and Worker 1.0/1.1 revision behavior.
+Worker 1.0 remains unchanged; Worker 1.1 adds only the six frozen flat option scalars and returns a
+matching 1.1 envelope/result. Current MCP production code and MCP schemas remain outside this
+slice and continue using Worker protocol 1.0.
+
+This gate changes documentation only. It does not modify production code, public/plugin ABI,
+exports, schemas, fixtures, dependencies, product version, MCP behavior, image decoding, network
+behavior, or barcode algorithms. The M1.3b checkpoint `c65f487` remains the rollback anchor.
