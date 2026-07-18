@@ -25,9 +25,9 @@
     "kind": { "const": "aibc-github-promotion-collection" },
     "product": { "const": "aibc" },
     "product_version": { "const": "0.1.0" },
-    "repository": { "const": "Barning/aibc-product" },
+    "repository": { "const": "barning2grace-hash/aibc-product" },
     "workflow_ref": {
-      "const": "Barning/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main"
+      "const": "barning2grace-hash/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main"
     },
     "git_ref": { "const": "refs/heads/main" },
     "revision": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
@@ -46,7 +46,9 @@
       "properties": {
         "manifest_sha256": { "$ref": "#/$defs/sha256" },
         "tree": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
-        "tracked_files_digest_contract": { "const": "aibc-git-index-v1-sha256" },
+        "tracked_files_digest_contract": {
+          "const": "aibc-git-index-v1-sha256"
+        },
         "tracked_files_sha256": { "$ref": "#/$defs/sha256" }
       }
     },

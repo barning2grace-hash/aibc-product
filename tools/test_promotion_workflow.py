@@ -27,7 +27,10 @@ def validate(text: str) -> None:
     for action, count in EXPECTED_ACTIONS.items():
         require(uses.count(action) == count, f"action pin mismatch: {action}")
     require(all(re.search(r"@[0-9a-f]{40}$", action) for action in uses), "mutable action")
-    require(text.count("github.repository == 'Barning/aibc-product'") == 4, "repository guard")
+    require(
+        text.count("github.repository == 'barning2grace-hash/aibc-product'") == 4,
+        "repository guard",
+    )
     require(text.count("github.ref == 'refs/heads/main'") == 4, "ref guard")
     require(text.count("github.event_name == 'workflow_dispatch'") == 4, "event guard")
     require("name: release\n      deployment: false" in text, "release environment")
@@ -63,8 +66,9 @@ def validate(text: str) -> None:
         "GitHub CLI digest",
     )
     for option in (
-        "--repo Barning/aibc-product",
-        "--signer-workflow Barning/aibc-product/.github/workflows/promotion-evidence.yml",
+        "--repo barning2grace-hash/aibc-product",
+        "--signer-workflow "
+        "barning2grace-hash/aibc-product/.github/workflows/promotion-evidence.yml",
         '--signer-digest "$GITHUB_SHA"',
         '--source-digest "$GITHUB_SHA"',
         "--source-ref refs/heads/main",

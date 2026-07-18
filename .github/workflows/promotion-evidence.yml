@@ -13,7 +13,7 @@ concurrency:
 jobs:
   linux:
     if: >-
-      github.repository == 'Barning/aibc-product' &&
+      github.repository == 'barning2grace-hash/aibc-product' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -70,7 +70,7 @@ jobs:
 
   windows-mingw:
     if: >-
-      github.repository == 'Barning/aibc-product' &&
+      github.repository == 'barning2grace-hash/aibc-product' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
@@ -139,7 +139,7 @@ jobs:
 
   windows-msvc:
     if: >-
-      github.repository == 'Barning/aibc-product' &&
+      github.repository == 'barning2grace-hash/aibc-product' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
@@ -194,11 +194,11 @@ jobs:
   attest:
     needs: [linux, windows-mingw, windows-msvc]
     if: >-
-      github.repository == 'Barning/aibc-product' &&
+      github.repository == 'barning2grace-hash/aibc-product' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
       github.workflow_ref ==
-      'Barning/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main'
+      'barning2grace-hash/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -310,8 +310,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           "$AIBC_GH_BIN" attestation verify "$AIBC_COLLECTION" \
-            --repo Barning/aibc-product \
-            --signer-workflow Barning/aibc-product/.github/workflows/promotion-evidence.yml \
+            --repo barning2grace-hash/aibc-product \
+            --signer-workflow barning2grace-hash/aibc-product/.github/workflows/promotion-evidence.yml \
             --signer-digest "$GITHUB_SHA" \
             --source-digest "$GITHUB_SHA" \
             --source-ref refs/heads/main \

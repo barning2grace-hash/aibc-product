@@ -131,9 +131,10 @@ def command(tool: pathlib.Path, fixture: dict[str, Any], output: pathlib.Path) -
         "-B",
         str(tool),
         "--repository",
-        "Barning/aibc-product",
+        "barning2grace-hash/aibc-product",
         "--workflow-ref",
-        "Barning/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main",
+        "barning2grace-hash/aibc-product/.github/workflows/"
+        "promotion-evidence.yml@refs/heads/main",
         "--git-ref",
         "refs/heads/main",
         "--revision",
@@ -238,7 +239,8 @@ def main() -> int:
             lambda _fixture, arguments: replace_argument(
                 arguments,
                 "--workflow-ref",
-                "Barning/aibc-product/.github/workflows/other.yml@refs/heads/main",
+                "barning2grace-hash/aibc-product/.github/workflows/"
+                "other.yml@refs/heads/main",
             ),
         )
         mutate_case(

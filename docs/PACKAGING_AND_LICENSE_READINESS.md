@@ -84,7 +84,8 @@ now supplied the repository/workflow, protected environment, current-attempt, fi
 GitHub attestation decisions used by M1.12. Exact aggregation still cannot be claimed as executed
 until the new workflow completes remotely under the configured protection rules.
 
-M1.12 selects GitHub Actions artifact attestations for `Barning/aibc-product` and implements
+M1.12 selects GitHub Actions artifact attestations for
+`barning2grace-hash/aibc-product` and implements
 `.github/workflows/promotion-evidence.yml`. Three read-only Release producers upload one direct
 install-manifest artifact each. The `release` environment job downloads only the exact artifact IDs
 from the current run attempt, creates a strict collection record, attests it, and verifies the

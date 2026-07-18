@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted for the nonpublishing M1.12 workflow. Remote acceptance remains pending.
+Accepted for the nonpublishing M1.12 workflow with the corrected repository identity and
+owner-approved public visibility. Remote governance acceptance and workflow evidence remain
+pending.
 
 ## Context
 
@@ -15,10 +17,17 @@ produced those bytes, which workflow ran, whether the workflow was authorized, o
 artifact was substituted or replayed.
 
 M1.11 recorded the missing authority inputs without selecting a mechanism. The owner subsequently
-approved repository `Barning/aibc-product`, GitHub Actions artifact attestations, protected `main`,
-a `release` environment with one required approver, a fixed Windows MinGW producer, and evidence
-restricted to the same commit and current run attempt. This approval does not authorize publishing
-or creating credentials.
+approved repository `barning2grace-hash/aibc-product`, GitHub Actions artifact attestations,
+protected `main`, a `release` environment with one required approver, a fixed Windows MinGW
+producer, and evidence restricted to the same commit and current run attempt. The repository owner
+identity was corrected on 2026-07-18 after the private repository was created; the earlier
+`Barning/aibc-product` value referred to a different GitHub account. This approval does not
+authorize publishing or creating credentials.
+
+The repository owner changed `barning2grace-hash/aibc-product` to public on 2026-07-18 after a
+read-only audit showed that the original private-repository plan could not expose the required
+governance controls. Public visibility is now part of the selected authority boundary. A later
+visibility change requires a new capability and governance review before any evidence is accepted.
 
 ## Decision
 
@@ -29,8 +38,9 @@ remain unchanged until a real remote run and governance audit produce reviewed e
 
 The selected identity is:
 
-- repository `Barning/aibc-product`;
-- signer workflow `Barning/aibc-product/.github/workflows/promotion-evidence.yml` from
+- repository `barning2grace-hash/aibc-product`;
+- signer workflow
+  `barning2grace-hash/aibc-product/.github/workflows/promotion-evidence.yml` from
   `refs/heads/main`;
 - GitHub Actions OIDC issuer `https://token.actions.githubusercontent.com`;
 - GitHub-hosted runners only;
@@ -93,9 +103,10 @@ signed collection after the environment gate and explicit identity verification.
 ### Platform artifact attestations with workload identity
 
 Selected for M1.12 because it binds hosted-CI identity and subjects without repository-held
-long-lived signing keys. Repository visibility and GitHub plan support must still be confirmed
-before a remote run is accepted: public repositories support attestations on current GitHub plans,
-while private/internal use requires supported GitHub Enterprise Cloud capability.
+long-lived signing keys. The selected repository's public visibility and API access were confirmed
+on 2026-07-18. Public repositories support attestations on current GitHub plans, while
+private/internal use requires supported GitHub Enterprise Cloud capability. Live branch and
+environment governance must still pass before a remote run is accepted.
 
 ### Sigstore-compatible bundle verification
 
@@ -143,6 +154,7 @@ Any future implementation must cover at least:
   remain `contents: read`.
 - Exact three-profile aggregation is implemented structurally, including fixed MinGW 12.2.0, but
   cannot be claimed as executed until a remote workflow run succeeds.
-- GitHub branch/environment rules and repository capability remain externally configured facts.
+- GitHub branch/environment rules remain externally configured facts; public-repository capability
+  alone does not prove that those rules are active.
 - A later checker-integration task requires the real attestation bundle, collection record, workflow
   run URL/ID, environment audit, and a separate reviewed Execution Plan.

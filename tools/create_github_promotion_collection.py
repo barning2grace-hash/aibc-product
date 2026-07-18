@@ -12,9 +12,10 @@ import sys
 from typing import Any
 
 
-EXPECTED_REPOSITORY = "Barning/aibc-product"
+EXPECTED_REPOSITORY = "barning2grace-hash/aibc-product"
 EXPECTED_WORKFLOW_REF = (
-    "Barning/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main"
+    "barning2grace-hash/aibc-product/.github/workflows/"
+    "promotion-evidence.yml@refs/heads/main"
 )
 EXPECTED_GIT_REF = "refs/heads/main"
 EXPECTED_ENVIRONMENT = "release"

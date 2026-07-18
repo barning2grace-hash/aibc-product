@@ -3,11 +3,11 @@
 ## Goal
 
 Implement a nonpublishing GitHub Actions promotion-evidence workflow for repository
-`Barning/aibc-product`. The workflow must build the exact Release profile set, transport each
-install manifest by immutable current-run artifact ID, bind the complete set and current
-`run_id`/`run_attempt` into a strict collection record, create a GitHub artifact attestation only
-after the `release` environment gate, and immediately verify that exact record against the
-repository, workflow, source revision, ref, and GitHub-hosted runner policy.
+`barning2grace-hash/aibc-product`. The workflow must build the exact Release profile set,
+transport each install manifest by immutable current-run artifact ID, bind the complete set and
+current `run_id`/`run_attempt` into a strict collection record, create a GitHub artifact
+attestation only after the `release` environment gate, and immediately verify that exact record
+against the repository, workflow, source revision, ref, and GitHub-hosted runner policy.
 
 The implementation baseline is commit `61dcaf0` on branch `feat/m1-image-foundations`.
 
@@ -17,7 +17,7 @@ The implementation baseline is commit `61dcaf0` on branch `feat/m1-image-foundat
   package registry.
 - Do not clear any release-readiness blocker merely because the workflow exists locally.
 - Do not claim remote CI, environment protection, attestation generation, or verification passed
-  until the workflow actually runs in `Barning/aibc-product`.
+  until the workflow actually runs in `barning2grace-hash/aibc-product`.
 - Do not configure GitHub branch protection, environment reviewers, repository settings, remote
   credentials, tokens, or secrets from this checkout.
 - Do not add signing keys or long-lived credentials.
@@ -30,7 +30,7 @@ The implementation baseline is commit `61dcaf0` on branch `feat/m1-image-foundat
 
 Owner-approved inputs received on 2026-07-18:
 
-- repository: `Barning/aibc-product`;
+- repository: `barning2grace-hash/aibc-product` (owner identity corrected on 2026-07-18);
 - authority: GitHub Actions artifact attestations;
 - protected scope: `main` plus `release` environment;
 - review: one required approver;
@@ -75,8 +75,9 @@ Reviewed upstream facts:
   - artifact digest must equal the downloaded install-manifest digest and the checker-reported
     profile digest;
   - attestation happens only in the `release` environment job;
-  - verification constrains `Barning/aibc-product`, the exact workflow path, `refs/heads/main`, the
-    current source/signer digest, SLSA provenance v1, and GitHub-hosted runners;
+  - verification constrains `barning2grace-hash/aibc-product`, the exact workflow path,
+    `refs/heads/main`, the current source/signer digest, SLSA provenance v1, and GitHub-hosted
+    runners;
   - unsupported versions, path ambiguity, duplicate keys, duplicate/missing/extra profiles,
     mismatched digests, stale records, and malformed inputs fail closed; and
   - stdout from repository tools remains protocol-clean.
@@ -136,7 +137,7 @@ the current checker's `provided_untrusted` field.
 
 ### Repository settings outside this diff
 
-Before a remote run can be accepted, `Barning/aibc-product` must have:
+Before a remote run can be accepted, `barning2grace-hash/aibc-product` must have:
 
 - protected branch `main`;
 - environment `release` restricted to protected branches;
@@ -209,9 +210,11 @@ reported as not executed.
 ## Outcome
 
 M1.11 was committed at `61dcaf0` with subject
-`docs: define promotion evidence authority boundary`. M1.12 remains an uncommitted, locally
-reviewed diff on `feat/m1-image-foundations`; no remote was configured, and no push, tag, release,
-deployment, publication, secret, or repository setting change occurred.
+`docs: define promotion evidence authority boundary`. M1.12 was committed locally at `e2a063d`
+with subject `ci: add attested promotion evidence collection`. No push, tag, release, deployment,
+publication, secret, or repository setting change occurred in that slice. The repository owner
+identity was subsequently corrected during M1.13; that additive migration does not rewrite the
+M1.12 checkpoint.
 
 Implemented:
 

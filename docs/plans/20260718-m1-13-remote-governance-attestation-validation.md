@@ -1,0 +1,372 @@
+# M1.13 Remote Governance and Attestation Validation
+
+## Goal
+
+Validate the M1.12 nonpublishing promotion-evidence workflow in its approved GitHub authority
+boundary. The accepted result must prove that one manual run from protected `main` in
+`barning2grace-hash/aibc-product` passed the `release` environment gate, produced the exact three
+Release profile manifests from one commit and the active run attempt, attested the canonical
+collection, and verified that same subject against the approved GitHub Actions identity.
+
+This plan is created from local checkpoint
+`e2a063dd1dafdaf3656433f58c2b66306b0ca872` on branch `feat/m1-image-foundations`. The commit is a
+local source checkpoint, not remote evidence. The revision eligible for acceptance is the exact
+`GITHUB_SHA` that eventually exists on protected `main`; it may differ if repository integration
+creates a merge commit.
+
+## Non-goals
+
+- Do not publish a package, upload a release asset, create a GitHub Release, push a tag, deploy, or
+  change a package registry.
+- Do not configure a remote, push a branch, merge to `main`, alter GitHub settings, approve an
+  environment, or trigger a workflow merely because this plan exists. Each external mutation
+  requires explicit authorization and appropriate repository access.
+- Do not accept local workflow tests, screenshots alone, artifact display names, logs, or
+  caller-supplied hashes as attestation evidence.
+- Do not reuse evidence from another repository, commit, workflow path, ref, run, or run attempt.
+- Do not rerun only failed jobs. A failed or ambiguous run is abandoned and a fresh manual dispatch
+  is required so every producer and the aggregator share one unambiguous attempt.
+- Do not change the current readiness checker or clear
+  `PACKAGE_CONTENT_ATTESTATION_MISSING` in this slice.
+- Do not change the public C ABI, plugin ABI, export lists, runtime, CLI, Worker, MCP, schemas,
+  production dependencies, image behavior, or any barcode algorithm.
+- Do not address license approval, SBOM generation, independent reproducibility, Windows runtime
+  redistribution, packaging publication, or product-version promotion here.
+
+## Inputs and authority
+
+Owner-approved authority inputs recorded on 2026-07-18:
+
+- repository: `barning2grace-hash/aibc-product`;
+- attestation authority: GitHub Actions artifact attestations;
+- protected scope: branch `main` plus environment `release`;
+- environment review: exactly one required approver;
+- Windows MinGW producer: fixed and fail-closed;
+- evidence strategy: same commit and active run attempt only; and
+- workflow: `.github/workflows/promotion-evidence.yml` from `refs/heads/main`.
+
+The user corrected the repository owner identity on 2026-07-18 after showing the repository, which
+was initially private. The GitHub login and repository owner are `barning2grace-hash`; the email
+address used to authenticate is not a repository namespace. This correction supersedes the earlier
+`Barning/aibc-product` input and requires an exact workflow/schema/generator/test/document
+migration before any remote delivery. The owner subsequently changed the repository to public,
+resolving the observed plan-capability blocker without weakening the frozen governance policy.
+
+Normative repository inputs:
+
+- `AGENTS.md`, `PLANS.md`, `docs/SECURITY.md`, and `docs/QUALITY_GATES.md`;
+- `docs/PACKAGING_AND_LICENSE_READINESS.md`;
+- `docs/adr/0002-promotion-evidence-authority.md`;
+- `docs/plans/20260718-m1-12-attested-promotion-collection.md`;
+- `.github/workflows/promotion-evidence.yml`;
+- `schemas/release/github-promotion-collection.v1.schema.json`;
+- `tools/create_github_promotion_collection.py` and its negative tests; and
+- GitHub repository, branch, environment, workflow-run, artifact, and attestation records observed
+  at validation time.
+
+The GitHub repository settings and workflow run are external facts. Repository files describe the
+required policy but cannot prove that the settings are active.
+
+GitHub's current official capability boundary is normative for this repository. Artifact
+attestations in private or internal repositories require GitHub Enterprise Cloud, while the
+selected public repository can use the required platform capabilities on the current plan. Public
+visibility was confirmed through both the GitHub connector and GitHub CLI on 2026-07-18. Visibility
+alone remains insufficient: live branch protection, environment rules, approval, and attestation
+evidence must independently pass. Any later visibility change invalidates the capability audit and
+requires a new review before acceptance.
+
+## Constraints
+
+- Clean-room: do not access prohibited barcode projects, identifiers, code, tests, tables, data, or
+  structure. This task has no need for barcode reference material.
+- Security:
+  - use only the expected GitHub repository and immutable workflow/source identities;
+  - never print, persist, or commit credentials, cookies, OIDC tokens, environment secrets, or
+    approval-session data;
+  - capture only the minimum governance metadata needed for review;
+  - treat workflow logs, downloaded files, artifact metadata, and attestation predicate content as
+    untrusted until independently checked;
+  - require GitHub-hosted runners and fail on issuer, workflow, ref, digest, environment, profile,
+    artifact, or attempt mismatch;
+  - perform downloads without a shell interpolation path and store evidence outside the source
+    tree; and
+  - reject missing, expired, duplicate, partial, stale, or replayed evidence.
+- Source integrity: the accepted main revision must contain the exact reviewed workflow and M1.12
+  implementation. Any workflow or generator fix requires a new commit and a new manual run.
+- Attempt integrity: producer job outputs, artifact IDs, collection fields, attestation subject,
+  and verification result must all refer to the active run. Partial reruns are never accepted.
+- Privacy: reviewer identity is recorded only as the minimum GitHub account/team identifier and
+  decision metadata required by the governance audit. Do not copy unrelated profile or audit data.
+- Portability: preserve separate facts for `linux-x86_64`, `windows-mingw-x86_64`, and
+  `windows-msvc-x86_64`.
+- Dependencies: do not add a native or MCP production dependency. Use only the pinned workflow
+  actions and the hash-verified GitHub CLI version already reviewed in M1.12.
+- Publication: a successful M1.13 result is validation evidence, not release authorization.
+
+## Proposed design
+
+### 1. Governance audit before execution
+
+Before any workflow dispatch, inspect the live `barning2grace-hash/aibc-product` settings through
+an authorized GitHub UI or API session and record a bounded audit result. The audit must confirm:
+
+- repository identity and visibility/plan support for artifact attestations;
+- `main` is protected and is the only ref eligible for this run;
+- environment `release` exists and is restricted to protected branches;
+- exactly one required reviewer is configured;
+- self-review is disabled; and
+- administrator bypass is disabled where the repository plan exposes that control.
+
+The audit result is `PASSED`, `FAILED`, or `NOT_EVALUATED`; absence of a visible or queryable fact
+never becomes `PASSED`. Secrets and authentication material are not evidence.
+
+### 2. Controlled source delivery
+
+Remote configuration, branch push, review, and integration are separate external mutations. When
+explicitly authorized, deliver the local checkpoint through the repository's normal review path.
+Before dispatch, record the resulting protected-main revision and verify that:
+
+- it is an ancestor of or exactly contains the reviewed M1.12 checkpoint without unreviewed
+  workflow changes;
+- `.github/workflows/promotion-evidence.yml` is present at that revision;
+- the workflow is still `workflow_dispatch` only and nonpublishing; and
+- its immutable action pins and exact repository/ref/environment guards match the committed
+  contract tests.
+
+Do not accept a feature-branch run. The workflow and attestation identity are intentionally bound
+to `refs/heads/main`.
+
+### 3. One fresh manual run
+
+Dispatch `promotion-evidence` once from `main`. Record the workflow run URL, numeric run ID, active
+run attempt, event, ref, head SHA, workflow ref, actor, and job conclusions. The `attest` job must
+remain pending until the configured `release` reviewer approves it.
+
+If a producer, environment gate, aggregator, action, toolchain fence, download, attestation, or
+verification step fails, mark that run `REJECTED`. Do not use `rerun failed jobs` or reuse its
+artifacts. Diagnose in a separate reviewed change, then start a new `workflow_dispatch` run.
+
+### 4. Evidence collection
+
+Keep evidence outside the repository. For one accepted run collect:
+
+- governance audit facts and their observation time;
+- run URL, repository, workflow path/ref, event, source ref, head SHA, run ID, and run attempt;
+- environment name, approval decision, reviewer identity, and approval time;
+- all producer and aggregator job IDs, runner labels, conclusions, and attempt facts;
+- the three immutable artifact IDs and server-reported SHA-256 digests;
+- the three downloaded install manifests and their locally computed SHA-256 digests;
+- the canonical promotion collection and its locally computed SHA-256 digest;
+- the attestation bundle returned by the workflow;
+- the complete JSON output from pinned `gh attestation verify`; and
+- relevant failure-free workflow logs or stable URLs needed to reproduce the review.
+
+Do not check generated evidence into the repository in this slice. Record hashes and external
+locations in the Outcome without embedding secrets or large logs.
+
+### 5. Independent validation
+
+Validation is independent of the workflow's success badge. It must confirm:
+
+- repository is exactly `barning2grace-hash/aibc-product`;
+- source and signer digest equal the protected-main run's exact head SHA;
+- source ref is `refs/heads/main` and signer workflow is exactly the approved workflow path;
+- OIDC issuer is `https://token.actions.githubusercontent.com`;
+- predicate type is `https://slsa.dev/provenance/v1`;
+- the attestation was generated on a GitHub-hosted runner;
+- the verified subject SHA-256 equals the received collection bytes;
+- collection schema, product/version, repository, workflow ref, git ref, run ID, run attempt, and
+  environment are exact;
+- every producer run ID, run attempt, and revision equals the collection's active values;
+- the profile set is exactly the three approved profiles with unique artifact IDs;
+- artifact action digest, downloaded manifest digest, collection digest fields, readiness
+  profile digest, manifest-set digest, policy-contract digest, source tree, and source-index digest
+  agree; and
+- no artifact or evidence item came from another run, attempt, ref, fork, workflow, or repository.
+
+An ambiguous field, unavailable API fact, expired artifact, or verifier/network failure is
+`REJECTED` or `NOT_EVALUATED`, never an inferred pass.
+
+### 6. Acceptance state
+
+The M1.13 Outcome uses one explicit state:
+
+- `ACCEPTED`: governance audit and every independent validation above passed for one fresh run;
+- `REJECTED`: an observed mismatch or failed required condition; or
+- `NOT_EVALUATED`: the remote run or a required fact was unavailable.
+
+Even `ACCEPTED` does not change the release-readiness checker, publish an artifact, or clear the
+independent license, SBOM, reproducibility, runtime, signature, provenance, security, clean-room,
+performance, and recovery gates. Consuming accepted evidence is a later separately planned change.
+
+## File-level plan
+
+Planning gate in this local slice:
+
+- add this Execution Plan only;
+- do not modify workflow, schema, generator, checker, policy, native code, MCP code, tests, or
+  dependencies; and
+- leave `.codegraph/` untracked.
+
+Authorized remote validation slice:
+
+- update only this plan's milestone state and Outcome with redacted governance/run evidence;
+- if the remote workflow exposes an implementation defect, stop and create a separate plan and
+  commit rather than editing a trusted workflow during evidence collection; and
+- do not check generated bundles, manifests, logs, credentials, or downloaded artifacts into Git.
+
+## Tests and evidence
+
+Local planning gate:
+
+- verify branch, HEAD, clean tracked worktree, absent remote, and `.codegraph/` isolation;
+- verify this is the only new tracked-scope file;
+- run `git diff --check` and review the complete plan diff; and
+- run repository policy checks if this plan changes a policy-scanned path.
+
+Future remote validation:
+
+- governance settings audit with explicit pass/fail/not-evaluated fields;
+- exact main revision and workflow-content comparison;
+- fresh manual workflow run with three successful producers and one approved successful
+  aggregator;
+- collection JSON Schema validation;
+- independent SHA-256 recomputation for all received subjects;
+- pinned `gh attestation verify` with repository, signer workflow/digest, source digest/ref,
+  predicate type, OIDC issuer, hosted-runner denial, and exact bundle constraints;
+- current-attempt, duplicate/missing/extra profile, stale run, wrong
+  commit/ref/workflow/repository, wrong issuer/runner, and subject-digest negative checks; and
+- final evidence inventory and full Outcome review.
+
+## Risks and mitigations
+
+- Risk: GitHub settings are inaccessible or plan-limited. Mitigation: record `NOT_EVALUATED` and
+  stop; never infer protection from workflow behavior.
+- Risk: repository visibility changes or the selected plan loses an attestation or required-reviewer
+  capability. Mitigation: re-audit visibility and live governance before dispatch; do not weaken the
+  environment gate or substitute self-declared evidence. Visibility or authority changes require
+  owner approval and a new review of ADR 0002.
+- Risk: merging changes the checkpoint SHA. Mitigation: bind acceptance to the exact protected-main
+  `GITHUB_SHA` and separately prove it contains the reviewed M1.12 content.
+- Risk: a partial rerun mixes producer attempts. Mitigation: never accept failed-job reruns; the
+  collection generator also rejects stored producer context that differs from the active attempt.
+- Risk: hosted runner or preinstalled MinGW drift. Mitigation: the pinned OS label and version/path
+  fence fail closed; any toolchain update requires a new reviewed commit and fresh run.
+- Risk: workflow success is mistaken for independent verification. Mitigation: download the exact
+  subject and bundle and repeat identity/digest verification outside the run.
+- Risk: environment approval is present but governance is weaker than required. Mitigation: audit
+  live environment rules before dispatch and retain the minimal approval record.
+- Risk: evidence expires after seven days. Mitigation: collect and verify immediately, record exact
+  hashes, and reject incomplete later reconstruction.
+- Risk: evidence collection leaks authentication or personal data. Mitigation: never collect
+  tokens/cookies/secrets and minimize reviewer metadata.
+- Rollback: this planning gate is one documentation file. Remote validation performs no product or
+  publication mutation; rejected runs are abandoned rather than repaired in place.
+
+## Milestones
+
+- [x] Freeze the M1.13 remote-governance and evidence-acceptance contract locally.
+- [x] Confirm the authenticated GitHub CLI session and the locally configured target remote.
+- [x] Migrate every repository identity contract to `barning2grace-hash/aibc-product`, update
+  `origin`, and verify the live private repository.
+- [x] Evaluate private artifact-attestation, branch-protection, and required-reviewer capability;
+  the current repository does not meet the frozen governance requirement.
+- [x] Resolve the plan-capability blocker through the owner-approved change to public visibility;
+  connector and CLI inspection confirm the repository is Public and ruleset APIs are available.
+- [ ] Obtain explicit authorization for remote configuration, delivery, and workflow execution.
+- [ ] Audit protected `main` and `release` environment governance.
+- [ ] Deliver the reviewed M1.12 content through the repository's approved integration path.
+- [ ] Run one fresh protected-main `promotion-evidence` workflow and obtain approval.
+- [ ] Collect exact current-run/current-attempt artifacts, collection, bundle, and verification.
+- [ ] Independently validate governance, identity, digest, profile, and attempt bindings.
+- [ ] Record `ACCEPTED`, `REJECTED`, or `NOT_EVALUATED` in Outcome and review the final diff.
+
+## Outcome
+
+Planning gate completed locally on 2026-07-18 from checkpoint
+`e2a063dd1dafdaf3656433f58c2b66306b0ca872`. The repository is on
+`feat/m1-image-foundations`. The only pre-existing untracked path was `.codegraph/`; this plan is
+the only additional local file.
+
+After the user authenticated and configured the remote, the read-only audit observed:
+
+- `gh auth status` reported an active GitHub.com HTTPS session;
+- local `origin` is `https://github.com/Barning/aibc-product.git` with no embedded credential;
+- the GitHub App repository lookup returned HTTP 404;
+- `gh repo view Barning/aibc-product` could not resolve the repository;
+- `gh api repos/Barning/aibc-product` returned HTTP 404; and
+- `git ls-remote --symref origin HEAD` failed with `Repository not found`.
+
+The `Barning` account exists, but `aibc-product` is not public and is not visible to the currently
+authenticated account. This does not distinguish a repository that has not been created from a
+private repository for which access has not been granted. No repository, setting, credential,
+branch, workflow run, artifact, attestation, tag, release, deployment, or publication was created
+or changed by this audit. No fetch or push succeeded.
+
+After the owner reported that the private repository had been created, the follow-up read-only
+checks still returned HTTP 404 through both GitHub App and GitHub CLI, `git ls-remote` still
+reported `Repository not found`, and `GET /user/repository_invitations` returned no pending
+invitation for the authenticated account. Repository identity, visibility, permissions, branch,
+environment, and plan capability therefore remain unverified.
+
+The user then corrected the repository owner identity to
+`barning2grace-hash/aibc-product`. The repository identity migration updated the workflow guards
+and verifier identity, collection Schema and generator, contract tests, ADR, packaging boundary,
+M1.12 plan, this plan, and the credential-free `origin` URL. Connector and CLI inspection now
+confirm that the repository exists, is Private, is empty, and grants the authenticated account
+Admin/Push/Pull access. `git fetch origin --prune` succeeded and returned no refs; no push
+occurred. The repository has no environment and no protected `main` branch because it has no refs.
+
+Capability inspection found GitHub Actions enabled, but both the ruleset and branch-protection APIs
+returned HTTP 403 with `Upgrade to GitHub Pro or make this repository public to enable this
+feature`. GitHub's official capability contract separately requires Enterprise Cloud for artifact
+attestations in private repositories and does not provide required reviewers for private
+repositories on Free, Pro, or Team. The selected private repository therefore cannot currently
+satisfy the frozen M1.12/M1.13 authority boundary.
+
+The owner then changed `barning2grace-hash/aibc-product` to Public. A fresh read-only audit through
+the GitHub connector and GitHub CLI confirmed Public visibility and administrator access. The
+rulesets API now succeeds and returns an empty set, GitHub Actions is enabled, and the environments
+API succeeds and returns no environments. `git ls-remote --symref origin HEAD` still returns no
+refs. The `main` branch-protection endpoint returns `Branch not found`, which is expected for the
+empty repository and is not a capability denial. No repository setting, branch, workflow, artifact,
+attestation, release, tag, or deployment was created or changed by this audit.
+
+After the owner created the `release` environment, a second read-only audit confirmed exactly one
+required reviewer, `barning2grace-hash`, with `prevent_self_review=true`. The environment does not
+yet meet the frozen governance contract: `can_admins_bypass=true`, and
+`deployment_branch_policy=null` does not restrict deployments to protected branches. Because the
+repository is still empty, no protected `main` branch exists. The same account cannot approve a
+run it initiated while self-review prevention is enabled, so an accepted run also requires a
+different authorized dispatch actor. No remote setting was changed by this audit.
+
+With explicit authorization to continue, the environment was updated through the GitHub API while
+preserving its sole reviewer. The post-write response and an independent read confirmed
+`can_admins_bypass=false`, `prevent_self_review=true`, reviewer `barning2grace-hash`, and
+`deployment_branch_policy={protected_branches:true,custom_branch_policies:false}`. The `release`
+environment policy now matches the frozen contract. Protected `main` and a distinct dispatch actor
+remain required before a workflow run can be accepted.
+
+Local identity-migration validation passed:
+
+- the dependency-free promotion collection/schema suite;
+- the promotion-workflow contract and mutation suite;
+- MSVC Release CTest for the two changed release-policy tests, 2/2;
+- MinGW Release CTest for the same tests, 2/2;
+- repository policy checks;
+- fixed Prettier 3.6.2 checks for the workflow and collection Schema;
+- an explicit executable-contract scan proving the stale repository identity is absent; and
+- final whitespace, line-length, status, and complete-diff review.
+
+No native runtime, ABI, Worker, MCP, dependency, or algorithm changed, so the previously completed
+full native, sanitizer, export, and MCP results remain applicable and were not needlessly repeated
+for this identity-only migration.
+
+Remote governance and attestation acceptance remain `NOT_EVALUATED`. Repository identity and
+access and public-plan capability are resolved, and the `release` reviewer/self-review settings are
+now fully configured. The repository remains empty, so protected `main` does not exist. The sole
+reviewer also cannot approve a run initiated by the same account while self-review prevention is
+active. Creating remote refs and dispatching the workflow remain separate controlled mutations;
+the workflow must not be dispatched until the protected branch and distinct-actor requirements
+are satisfied. Until all remaining milestones pass, M1.12 remains a locally verified mechanism
+rather than accepted remote evidence, and the release-readiness blockers remain unchanged.
