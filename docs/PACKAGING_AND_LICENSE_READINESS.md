@@ -1,7 +1,7 @@
 # Packaging and License Readiness
 
-This document defines the M1.9 staged-install inspection contract and the additive M1.10
-source-bound promotion-input contract. It is
+This document defines the M1.9 staged-install inspection contract, the additive M1.10
+source-bound promotion-input contract, and the M1.11 promotion-evidence authority boundary. It is
 not a license grant, legal opinion, release approval, archive format, installer specification, or
 publication workflow. The current repository is deliberately release-blocked.
 
@@ -61,6 +61,28 @@ domain-separated, and reports every profile digest plus the policy-contract dige
 manifests remain self-declared `provided_untrusted` data. Even when all three are structurally
 valid, `PACKAGE_CONTENT_ATTESTATION_MISSING` remains blocked because the checker did not inspect an
 authenticated staged root.
+
+## Promotion evidence authority boundary
+
+ADR 0002 defines the M1.11 authority boundary. Uploading or downloading a CI artifact, matching an
+artifact display name, or comparing a caller-supplied digest transports or correlates data; none of
+those operations alone authenticates the producer, workflow, source revision, or artifact bytes.
+The readiness checker therefore remains unchanged and does not promote `provided_untrusted`
+manifests or external records to verified evidence.
+
+A future nonpublishing aggregation job must receive exactly one authenticated subject for each of
+`linux-x86_64`, `windows-mingw-x86_64`, and `windows-msvc-x86_64`. It must independently verify the
+issuer, repository, immutable workflow, builder, source commit/tree, run attempt, freshness,
+profile, policy contract, install-manifest digest, package subject digest, and complete manifest-set
+digest. Missing, extra, duplicate, replayed, fork-produced, expired, or mismatched subjects fail
+closed. Artifact transport and attestation verification remain separate stages.
+
+The current hosted workflow has no Windows MinGW promotion producer and no reviewed authenticated
+artifact exchange. Exact three-profile CI aggregation therefore cannot yet be claimed. Before
+implementation, the owner must approve the repository/workflow identities, branch/tag/environment
+governance, issuer and trust-root lifecycle, replay/retention policy, pinned MinGW toolchain source,
+and verifier implementation/dependency. Until then no CI permission, trust root, signing material,
+release state, or trust-dependent blocker changes.
 
 The current expected blockers are:
 
@@ -168,6 +190,11 @@ manifest-set digest contract and digest, subject digest, and `result: "passed"`.
 reported as `provided_untrusted`; they never clear the corresponding gate. A future authorized task
 must define a reviewed trust root or authenticated digest/signature policy before external evidence
 can become `verified`.
+
+M1.11 records that future policy in `docs/adr/0002-promotion-evidence-authority.md` without selecting
+an issuer or verifier. The design requires authentication of received package bytes and immutable
+producer identity; it explicitly rejects artifact transport and self-declared digests as sufficient
+authority. This design work does not clear any gate or authorize publication.
 
 The M1.9 source-input digest covers the declared dependency, version, license, and policy inputs;
 it is not a Git source-revision or complete source-tree attestation. The install manifest binds

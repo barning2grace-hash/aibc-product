@@ -102,6 +102,10 @@ No public release until:
   supplied as self-declared manifests;
 - remote CI, independent reproducibility, signature, and provenance evidence is verified under a
   reviewed trust policy; `provided_untrusted` evidence never satisfies these gates;
+- CI artifact upload/download and caller-supplied hashes are transport and correlation only; a
+  future aggregator must authenticate the exact three profile subjects, immutable producer
+  identity, source revision, policy contract, run attempt, freshness, and manifest-set binding
+  under the authority boundary in ADR 0002;
 - ABI compatibility test against prior release;
 - all security gates;
 - SBOM/license inventory;
