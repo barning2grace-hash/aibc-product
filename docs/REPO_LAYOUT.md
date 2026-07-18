@@ -67,3 +67,10 @@ an exact three-profile manifest set through additive promotion arguments. Source
 manifests, external gate records, aggregate digests, archives, signatures, and provenance are
 build/promotion outputs, not files owned by `packaging/` or `schemas/`; callers should keep them in
 an isolated external evidence directory.
+
+M1.12 adds `schemas/release/github-promotion-collection.v1.schema.json`, the dependency-free
+`tools/create_github_promotion_collection.py` generator, and the manual
+`.github/workflows/promotion-evidence.yml` producer/aggregator workflow. Generated source manifests,
+profile manifests, readiness results, collection records, attestation bundles, and verification
+results remain external workflow artifacts and must not be checked into `packaging/` or `schemas/`.
+CI-only action/tool pins and licenses are recorded in `docs/CI_DEPENDENCIES.md`.

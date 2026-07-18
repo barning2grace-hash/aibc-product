@@ -103,9 +103,12 @@ No public release until:
 - remote CI, independent reproducibility, signature, and provenance evidence is verified under a
   reviewed trust policy; `provided_untrusted` evidence never satisfies these gates;
 - CI artifact upload/download and caller-supplied hashes are transport and correlation only; a
-  future aggregator must authenticate the exact three profile subjects, immutable producer
-  identity, source revision, policy contract, run attempt, freshness, and manifest-set binding
-  under the authority boundary in ADR 0002;
+  successful M1.12 aggregator must bind the exact three current-attempt artifact IDs and manifests,
+  immutable GitHub repository/workflow identity, source revision, policy contract, run attempt, and
+  manifest-set digest into the environment-gated attested collection defined by ADR 0002;
+- local workflow/schema tests are not remote attestation evidence; the exact protected-main run,
+  release approval, returned bundle, verification result, and GitHub environment configuration must
+  be reviewed before any trust-dependent gate changes;
 - ABI compatibility test against prior release;
 - all security gates;
 - SBOM/license inventory;

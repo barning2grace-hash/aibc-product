@@ -1,7 +1,8 @@
 # Packaging and License Readiness
 
 This document defines the M1.9 staged-install inspection contract, the additive M1.10
-source-bound promotion-input contract, and the M1.11 promotion-evidence authority boundary. It is
+source-bound promotion-input contract, the M1.11 authority boundary, and the M1.12 attested
+promotion-collection workflow. It is
 not a license grant, legal opinion, release approval, archive format, installer specification, or
 publication workflow. The current repository is deliberately release-blocked.
 
@@ -70,19 +71,32 @@ those operations alone authenticates the producer, workflow, source revision, or
 The readiness checker therefore remains unchanged and does not promote `provided_untrusted`
 manifests or external records to verified evidence.
 
-A future nonpublishing aggregation job must receive exactly one authenticated subject for each of
+The nonpublishing aggregation design requires exactly one authenticated subject for each of
 `linux-x86_64`, `windows-mingw-x86_64`, and `windows-msvc-x86_64`. It must independently verify the
 issuer, repository, immutable workflow, builder, source commit/tree, run attempt, freshness,
 profile, policy contract, install-manifest digest, package subject digest, and complete manifest-set
 digest. Missing, extra, duplicate, replayed, fork-produced, expired, or mismatched subjects fail
 closed. Artifact transport and attestation verification remain separate stages.
 
-The current hosted workflow has no Windows MinGW promotion producer and no reviewed authenticated
-artifact exchange. Exact three-profile CI aggregation therefore cannot yet be claimed. Before
-implementation, the owner must approve the repository/workflow identities, branch/tag/environment
-governance, issuer and trust-root lifecycle, replay/retention policy, pinned MinGW toolchain source,
-and verifier implementation/dependency. Until then no CI permission, trust root, signing material,
-release state, or trust-dependent blocker changes.
+M1.11 recorded that the hosted workflow had no Windows MinGW promotion producer or reviewed
+authenticated artifact exchange and required owner approval before implementation. The owner has
+now supplied the repository/workflow, protected environment, current-attempt, fixed MinGW, and
+GitHub attestation decisions used by M1.12. Exact aggregation still cannot be claimed as executed
+until the new workflow completes remotely under the configured protection rules.
+
+M1.12 selects GitHub Actions artifact attestations for `Barning/aibc-product` and implements
+`.github/workflows/promotion-evidence.yml`. Three read-only Release producers upload one direct
+install-manifest artifact each. The `release` environment job downloads only the exact artifact IDs
+from the current run attempt, creates a strict collection record, attests it, and verifies the
+returned bundle against the repository, workflow, commit, main ref, GitHub OIDC issuer, provenance
+type, and hosted-runner policy. The collection schema is
+`schemas/release/github-promotion-collection.v1.schema.json`.
+
+The workflow is manual, nonpublishing, and not remote evidence until it actually runs from protected
+`main`. GitHub must separately configure `release` for protected branches, one required reviewer,
+disabled self-review, and disabled administrator bypass where supported. A local workflow diff or
+contract test does not clear `PACKAGE_CONTENT_ATTESTATION_MISSING` or any remote CI, signature, or
+provenance gate.
 
 The current expected blockers are:
 
@@ -195,6 +209,11 @@ M1.11 records that future policy in `docs/adr/0002-promotion-evidence-authority.
 an issuer or verifier. The design requires authentication of received package bytes and immutable
 producer identity; it explicitly rejects artifact transport and self-declared digests as sufficient
 authority. This design work does not clear any gate or authorize publication.
+
+M1.12 records the subsequent owner selection in the same ADR and provides a fail-closed collection
+generator plus GitHub workflow. The existing readiness checker deliberately still reports the
+profile manifests as `provided_untrusted`; consuming a real verified collection is a separate
+reviewed change after remote evidence and environment configuration are available.
 
 The M1.9 source-input digest covers the declared dependency, version, license, and policy inputs;
 it is not a Git source-revision or complete source-tree attestation. The install manifest binds

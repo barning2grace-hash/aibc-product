@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aibc.invalid/schemas/release/github-promotion-collection.v1.schema.json",
+  "title": "AIBC GitHub promotion collection v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "product",
+    "product_version",
+    "repository",
+    "workflow_ref",
+    "git_ref",
+    "revision",
+    "run_id",
+    "run_attempt",
+    "environment",
+    "source",
+    "readiness",
+    "profiles"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "kind": { "const": "aibc-github-promotion-collection" },
+    "product": { "const": "aibc" },
+    "product_version": { "const": "0.1.0" },
+    "repository": { "const": "Barning/aibc-product" },
+    "workflow_ref": {
+      "const": "Barning/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main"
+    },
+    "git_ref": { "const": "refs/heads/main" },
+    "revision": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "run_id": { "type": "string", "pattern": "^[1-9][0-9]{0,19}$" },
+    "run_attempt": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "environment": { "const": "release" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifest_sha256",
+        "tree",
+        "tracked_files_digest_contract",
+        "tracked_files_sha256"
+      ],
+      "properties": {
+        "manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "tree": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "tracked_files_digest_contract": { "const": "aibc-git-index-v1-sha256" },
+        "tracked_files_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result_sha256",
+        "status",
+        "policy_contract_sha256",
+        "manifest_set_digest_contract",
+        "manifest_set_sha256"
+      ],
+      "properties": {
+        "result_sha256": { "$ref": "#/$defs/sha256" },
+        "status": { "const": "blocked" },
+        "policy_contract_sha256": { "$ref": "#/$defs/sha256" },
+        "manifest_set_digest_contract": {
+          "const": "aibc-profile-manifest-set-v1-sha256"
+        },
+        "manifest_set_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "profile",
+          "artifact_id",
+          "artifact_sha256",
+          "install_manifest_sha256",
+          "producer_run_id",
+          "producer_run_attempt",
+          "producer_revision"
+        ],
+        "properties": {
+          "profile": {
+            "enum": [
+              "linux-x86_64",
+              "windows-mingw-x86_64",
+              "windows-msvc-x86_64"
+            ]
+          },
+          "artifact_id": { "type": "string", "pattern": "^[1-9][0-9]{0,19}$" },
+          "artifact_sha256": { "$ref": "#/$defs/sha256" },
+          "install_manifest_sha256": { "$ref": "#/$defs/sha256" },
+          "producer_run_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "producer_run_attempt": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "producer_revision": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "properties": { "profile": { "const": "linux-x86_64" } },
+            "required": ["profile"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": { "profile": { "const": "windows-mingw-x86_64" } },
+            "required": ["profile"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": { "profile": { "const": "windows-msvc-x86_64" } },
+            "required": ["profile"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

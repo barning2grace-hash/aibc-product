@@ -348,6 +348,24 @@ set_tests_properties(unit_source_revision_manifest PROPERTIES
     TIMEOUT 60
 )
 
+add_test(NAME unit_github_promotion_collection
+    COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tools/test_create_github_promotion_collection.py"
+            --tool "${CMAKE_SOURCE_DIR}/tools/create_github_promotion_collection.py"
+            --schema "${CMAKE_SOURCE_DIR}/schemas/release/github-promotion-collection.v1.schema.json"
+)
+set_tests_properties(unit_github_promotion_collection PROPERTIES
+    LABELS "unit;negative;release;policy"
+    TIMEOUT 60
+)
+
+add_test(NAME policy_promotion_workflow
+    COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tools/test_promotion_workflow.py"
+            --workflow "${CMAKE_SOURCE_DIR}/.github/workflows/promotion-evidence.yml"
+)
+set_tests_properties(policy_promotion_workflow PROPERTIES LABELS "policy;release;negative")
+
 add_test(NAME integration_release_metadata
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_release_metadata.py"
             --root "${CMAKE_SOURCE_DIR}"
