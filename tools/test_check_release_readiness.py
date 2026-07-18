@@ -56,12 +56,20 @@ class Harness:
     def __init__(
         self,
         checker: pathlib.Path,
+        source_tool: pathlib.Path,
         policy_schema: dict[str, Any],
         result_schema: dict[str, Any],
+        promotion_result_schema: dict[str, Any],
+        source_schema: dict[str, Any],
     ) -> None:
         self.checker = checker
+        self.source_tool = source_tool
         self.policy_validator = jsonschema.Draft202012Validator(policy_schema)
         self.result_validator = jsonschema.Draft202012Validator(result_schema)
+        self.promotion_result_validator = jsonschema.Draft202012Validator(
+            promotion_result_schema
+        )
+        self.source_validator = jsonschema.Draft202012Validator(source_schema)
 
     def run(
         self,
@@ -69,6 +77,8 @@ class Harness:
         policy: pathlib.Path,
         expected_exit: int,
         *extra: str,
+        root_argument: str | None = None,
+        working_directory: pathlib.Path | None = None,
     ) -> tuple[dict[str, Any], str]:
         environment = os.environ.copy()
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -78,7 +88,7 @@ class Harness:
                 "-B",
                 str(self.checker),
                 "--root",
-                str(root),
+                root_argument if root_argument is not None else str(root),
                 "--policy",
                 str(policy),
                 *extra,
@@ -88,14 +98,47 @@ class Harness:
             text=True,
             timeout=30,
             env=environment,
+            cwd=working_directory,
         )
         require(result.returncode == expected_exit, f"unexpected exit {result.returncode}: {result.stdout}")
         require(result.stderr == "", f"checker wrote stderr: {result.stderr}")
         require(result.stdout.endswith("\n"), "checker output was not newline terminated")
         require(result.stdout.count("\n") == 1, "checker emitted more than one JSON line")
         document = json.loads(result.stdout)
-        self.result_validator.validate(document)
+        if document.get("schema_version") == "1.1":
+            self.promotion_result_validator.validate(document)
+        else:
+            self.result_validator.validate(document)
         return document, result.stdout
+
+    def generate_source(
+        self, root: pathlib.Path, output: pathlib.Path, version: str = "0.1.0"
+    ) -> dict[str, Any]:
+        environment = os.environ.copy()
+        environment["PYTHONDONTWRITEBYTECODE"] = "1"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(self.source_tool),
+                "--root",
+                str(root),
+                "--output",
+                str(output),
+                "--product-version",
+                version,
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=environment,
+        )
+        require(result.returncode == 0, f"source generation failed: {result.stderr}")
+        require(result.stdout == "" and result.stderr == "", "source generation was noisy")
+        document = read_json(output)
+        self.source_validator.validate(document)
+        return document
 
     def expect_error(
         self,
@@ -127,10 +170,32 @@ def temporary_repository(
     source_root: pathlib.Path, policy: dict[str, Any]
 ) -> Iterator[tuple[pathlib.Path, pathlib.Path, dict[str, Any]]]:
     with tempfile.TemporaryDirectory(prefix="aibc-readiness-") as temporary:
-        root = pathlib.Path(temporary)
+        root = pathlib.Path(temporary) / "repository"
+        root.mkdir()
         document = copy.deepcopy(policy)
         policy_path = copy_repository_inputs(source_root, root, document)
         yield root, policy_path, document
+
+
+def initialize_git(root: pathlib.Path) -> None:
+    environment = os.environ.copy()
+    environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    for arguments in (
+        ("init", "--initial-branch=main"),
+        ("config", "user.name", "AIBC Test"),
+        ("config", "user.email", "aibc-test@example.invalid"),
+        ("add", "--all"),
+        ("commit", "-m", "source fixture"),
+    ):
+        result = subprocess.run(
+            ["git", "-C", str(root), *arguments],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=environment,
+        )
+        require(result.returncode == 0, f"git {' '.join(arguments)} failed: {result.stderr}")
 
 
 def mutate_policy(
@@ -349,16 +414,31 @@ def main() -> int:
     parser.add_argument("--policy", required=True, type=pathlib.Path)
     parser.add_argument("--policy-schema", required=True, type=pathlib.Path)
     parser.add_argument("--result-schema", required=True, type=pathlib.Path)
+    parser.add_argument("--promotion-result-schema", required=True, type=pathlib.Path)
+    parser.add_argument("--source-schema", required=True, type=pathlib.Path)
+    parser.add_argument("--source-tool", required=True, type=pathlib.Path)
     args = parser.parse_args()
 
     root = args.root.resolve(strict=True)
     checker = args.checker.resolve(strict=True)
+    source_tool = args.source_tool.resolve(strict=True)
     policy_path = args.policy.resolve(strict=True)
     policy_schema = read_json(args.policy_schema.resolve(strict=True))
     result_schema = read_json(args.result_schema.resolve(strict=True))
+    promotion_result_schema = read_json(args.promotion_result_schema.resolve(strict=True))
+    source_schema = read_json(args.source_schema.resolve(strict=True))
     jsonschema.Draft202012Validator.check_schema(policy_schema)
     jsonschema.Draft202012Validator.check_schema(result_schema)
-    harness = Harness(checker, policy_schema, result_schema)
+    jsonschema.Draft202012Validator.check_schema(promotion_result_schema)
+    jsonschema.Draft202012Validator.check_schema(source_schema)
+    harness = Harness(
+        checker,
+        source_tool,
+        policy_schema,
+        result_schema,
+        promotion_result_schema,
+        source_schema,
+    )
     policy = read_json(policy_path)
     harness.policy_validator.validate(policy)
     for unsafe_path in (
@@ -402,13 +482,25 @@ def main() -> int:
 
     first, first_text = harness.run(root, policy_path, 2)
     second, second_text = harness.run(root, policy_path, 2)
+    relative_root, _ = harness.run(
+        root,
+        policy_path,
+        2,
+        root_argument=".",
+        working_directory=root,
+    )
     require(first_text == second_text, "baseline output is not deterministic")
     require(first["status"] == "blocked", "baseline must remain blocked")
     require(blockers(first) == EXPECTED_BASELINE_BLOCKERS, "baseline blocker set drifted")
+    require(relative_root == first, "relative root changed the legacy result")
     for unsafe_absolute in (
         r"\\?\D:\aibc-device-path",
         r"\\.\D:\aibc-device-path",
+        r"\??\D:\aibc-device-path",
         r"\\aibc-invalid-host\aibc-share\product",
+        r"D:\safe\manifest.json:stream",
+        r"D:\safe\NUL.json",
+        r"D:\safe\manifest.json.",
     ):
         unsafe_root, _ = harness.run(pathlib.Path(unsafe_absolute), policy_path, 1)
         require(unsafe_root["error_code"] == "UNSAFE_ROOT", "unsafe root was not rejected")
@@ -425,6 +517,27 @@ def main() -> int:
             unsafe_absolute,
             "--profile",
             "linux-x86_64",
+        )
+        harness.expect_error(
+            root,
+            policy_path,
+            "SOURCE_REVISION_EVIDENCE_INVALID",
+            "--source-manifest",
+            unsafe_absolute,
+        )
+        harness.expect_error(
+            root,
+            policy_path,
+            "INSTALL_MANIFEST_INVALID",
+            "--profile-manifest",
+            f"linux-x86_64={unsafe_absolute}",
+        )
+        harness.expect_error(
+            root,
+            policy_path,
+            "RELEASE_EVIDENCE_INVALID",
+            "--evidence",
+            f"remote_ci={unsafe_absolute}",
         )
     ready_result_shape = copy.deepcopy(first)
     ready_result_shape["status"] = "ready"
@@ -446,6 +559,276 @@ def main() -> int:
         list(harness.result_validator.iter_errors(invalid_profile_shape)),
         "result schema accepted valid content that was not checked",
     )
+
+    with temporary_repository(root, policy) as (
+        promotion_root,
+        promotion_policy,
+        promotion_document,
+    ):
+        initialize_git(promotion_root)
+        evidence_root = promotion_root.parent / "promotion-inputs"
+        evidence_root.mkdir()
+        source_path = promotion_root.parent / "source-revision.json"
+        source_state = harness.generate_source(promotion_root, source_path)
+
+        source_only, _ = harness.run(
+            promotion_root,
+            promotion_policy,
+            2,
+            "--source-manifest",
+            str(source_path),
+        )
+        require(source_only["schema_version"] == "1.1", "promotion schema was not selected")
+        require(source_only["source"]["status"] == "verified", "source was not verified")
+        require(
+            ("SOURCE_REVISION_EVIDENCE_MISSING", "global") not in blockers(source_only),
+            "verified source remained blocked as missing",
+        )
+        require(
+            ("PACKAGE_CONTENT_NOT_CHECKED", "global") in blockers(source_only),
+            "source-only promotion lost the package blocker",
+        )
+        require(source_only["manifest_set"]["trust"] == "none", "empty set gained trust")
+
+        manifest_paths: dict[str, pathlib.Path] = {}
+        for profile in promotion_document["profiles"]:
+            profile_id = profile["id"]
+            path = evidence_root / f"{profile_id}.json"
+            write_json(path, manifest_for(promotion_document, profile_id))
+            manifest_paths[profile_id] = path
+
+        partial, _ = harness.run(
+            promotion_root,
+            promotion_policy,
+            2,
+            "--source-manifest",
+            str(source_path),
+            "--install-manifest",
+            str(manifest_paths["linux-x86_64"]),
+            "--profile",
+            "linux-x86_64",
+        )
+        require(partial["manifest_set"]["status"] == "partial", "single profile was not partial")
+        require(
+            partial["manifest_set"]["trust"] == "provided_untrusted"
+            and partial["manifest_set"]["profile_count"] == 1
+            and partial["manifest_set"]["sha256"] is None,
+            "partial manifest-set contract drifted",
+        )
+
+        aggregate_arguments: list[str] = ["--source-manifest", str(source_path)]
+        for profile_id in sorted(manifest_paths):
+            aggregate_arguments.extend(
+                ["--profile-manifest", f"{profile_id}={manifest_paths[profile_id]}"]
+            )
+        aggregate, aggregate_text = harness.run(
+            promotion_root,
+            promotion_policy,
+            2,
+            *aggregate_arguments,
+        )
+        require(aggregate["manifest_set"]["status"] == "complete", "set was incomplete")
+        require(
+            aggregate["manifest_set"]["trust"] == "provided_untrusted",
+            "self-declared manifests gained authority",
+        )
+        invalid_complete_trust = copy.deepcopy(aggregate)
+        invalid_complete_trust["manifest_set"]["trust"] = "none"
+        require(
+            list(
+                harness.promotion_result_validator.iter_errors(
+                    invalid_complete_trust
+                )
+            ),
+            "promotion schema accepted a complete manifest set without trust state",
+        )
+        require(
+            aggregate["manifest_set"]["profile_count"] == 3,
+            "aggregate profile count drifted",
+        )
+        require(
+            ("PACKAGE_CONTENT_NOT_CHECKED", "global") not in blockers(aggregate),
+            "complete structural set remained unchecked",
+        )
+        require(
+            ("PACKAGE_CONTENT_ATTESTATION_MISSING", "global") in blockers(aggregate),
+            "untrusted aggregate cleared package authority",
+        )
+        require(
+            all(profile["content_checked"] and profile["content_valid"] for profile in aggregate["profiles"]),
+            "valid aggregate did not check every profile",
+        )
+
+        manifest_only_arguments: list[str] = []
+        for profile_id in sorted(manifest_paths):
+            manifest_only_arguments.extend(
+                ["--profile-manifest", f"{profile_id}={manifest_paths[profile_id]}"]
+            )
+        missing_source, _ = harness.run(
+            promotion_root,
+            promotion_policy,
+            2,
+            *manifest_only_arguments,
+        )
+        require(missing_source["source"]["status"] == "missing", "missing source was verified")
+        require(
+            ("SOURCE_REVISION_EVIDENCE_MISSING", "global") in blockers(missing_source),
+            "promotion without source lost its source blocker",
+        )
+
+        reordered_arguments = ["--source-manifest", str(source_path)]
+        for profile_id in sorted(manifest_paths, reverse=True):
+            reordered_arguments.extend(
+                ["--profile-manifest", f"{profile_id}={manifest_paths[profile_id]}"]
+            )
+        _, reordered_text = harness.run(
+            promotion_root,
+            promotion_policy,
+            2,
+            *reordered_arguments,
+        )
+        require(aggregate_text == reordered_text, "manifest ordering changed the result")
+
+        harness.expect_error(
+            promotion_root,
+            promotion_policy,
+            "PROFILE_MANIFEST_SET_INVALID",
+            "--source-manifest",
+            str(source_path),
+            "--profile-manifest",
+            f"linux-x86_64={manifest_paths['linux-x86_64']}",
+        )
+        harness.expect_error(
+            promotion_root,
+            promotion_policy,
+            "PROFILE_MANIFEST_SET_INVALID",
+            *aggregate_arguments,
+            "--profile-manifest",
+            f"linux-x86_64={manifest_paths['linux-x86_64']}",
+        )
+        harness.expect_error(
+            promotion_root,
+            promotion_policy,
+            "PROFILE_MANIFEST_SET_INVALID",
+            "--profile-manifest",
+            f"unknown={manifest_paths['linux-x86_64']}",
+        )
+
+        original_digest = aggregate["manifest_set"]["sha256"]
+        tampered_path = manifest_paths["linux-x86_64"]
+        tampered_path.write_text(
+            tampered_path.read_text(encoding="utf-8") + " ",
+            encoding="utf-8",
+            newline="\n",
+        )
+        tampered, _ = harness.run(
+            promotion_root,
+            promotion_policy,
+            2,
+            *aggregate_arguments,
+        )
+        require(
+            tampered["manifest_set"]["sha256"] != original_digest,
+            "manifest byte tamper did not change the set digest",
+        )
+
+        external_path = evidence_root / "remote-ci-evidence.json"
+        external_document = {
+            "schema_version": "1.0",
+            "kind": "remote_ci",
+            "product": "aibc",
+            "product_version": "0.1.0",
+            "source_revision": source_state["revision"],
+            "source_tree": source_state["tree"],
+            "source_index_digest_contract": source_state[
+                "tracked_files_digest_contract"
+            ],
+            "source_index_sha256": source_state["tracked_files_sha256"],
+            "source_inputs_sha256": source_inputs_sha256(
+                promotion_root, promotion_document
+            ),
+            "policy_contract_sha256": policy_contract_sha256(promotion_document),
+            "manifest_set_digest_contract": "aibc-profile-manifest-set-v1-sha256",
+            "manifest_set_sha256": tampered["manifest_set"]["sha256"],
+            "subject_sha256": tampered["manifest_set"]["sha256"],
+            "result": "passed",
+        }
+        write_json(external_path, external_document)
+        external, _ = harness.run(
+            promotion_root,
+            promotion_policy,
+            2,
+            *aggregate_arguments,
+            "--evidence",
+            f"remote_ci={external_path}",
+        )
+        require(
+            external["evidence"]["remote_ci"] == "provided_untrusted",
+            "external evidence trust label drifted",
+        )
+        require(
+            ("REMOTE_CI_EVIDENCE_MISSING", "global") in blockers(external),
+            "untrusted external evidence cleared the gate",
+        )
+        external_document["source_revision"] = "0" * len(source_state["revision"])
+        write_json(external_path, external_document)
+        harness.expect_error(
+            promotion_root,
+            promotion_policy,
+            "RELEASE_EVIDENCE_INVALID",
+            *aggregate_arguments,
+            "--evidence",
+            f"remote_ci={external_path}",
+        )
+
+        invalid_ready = copy.deepcopy(aggregate)
+        invalid_ready["status"] = "ready"
+        invalid_ready["blockers"] = []
+        invalid_ready["evidence"] = {
+            name: "verified" for name in invalid_ready["evidence"]
+        }
+        for profile in invalid_ready["profiles"]:
+            profile["status"] = "ready"
+        require(
+            list(harness.promotion_result_validator.iter_errors(invalid_ready)),
+            "promotion schema accepted an untrusted ready manifest set",
+        )
+        invalid_ready["manifest_set"]["trust"] = "verified"
+        require(
+            list(harness.promotion_result_validator.iter_errors(invalid_ready)),
+            "promotion schema accepted missing governance evidence as ready",
+        )
+        invalid_ready["license"]["status"] = "approved"
+        invalid_ready["sbom"]["status"] = "generated"
+        harness.promotion_result_validator.validate(invalid_ready)
+        wrong_profile_set = copy.deepcopy(aggregate)
+        wrong_profile_set["profiles"][0]["id"] = "unknown"
+        require(
+            list(harness.promotion_result_validator.iter_errors(wrong_profile_set)),
+            "promotion schema accepted an unknown profile result",
+        )
+
+    with temporary_repository(root, policy) as (
+        stale_root,
+        stale_policy,
+        _,
+    ):
+        initialize_git(stale_root)
+        stale_source = stale_root.parent / "stale-source.json"
+        harness.generate_source(stale_root, stale_source)
+        tracked_input = stale_root / "CMakeLists.txt"
+        tracked_input.write_text(
+            tracked_input.read_text(encoding="utf-8") + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        harness.expect_error(
+            stale_root,
+            stale_policy,
+            "SOURCE_REVISION_EVIDENCE_INVALID",
+            "--source-manifest",
+            str(stale_source),
+        )
 
     def add_unknown_key(_: pathlib.Path, document: dict[str, Any]) -> None:
         document["unknown"] = True

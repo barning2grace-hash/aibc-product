@@ -1,6 +1,7 @@
 # Packaging and License Readiness
 
-This document defines the M1.9 engineering contract for inspecting an AIBC staged install. It is
+This document defines the M1.9 staged-install inspection contract and the additive M1.10
+source-bound promotion-input contract. It is
 not a license grant, legal opinion, release approval, archive format, installer specification, or
 publication workflow. The current repository is deliberately release-blocked.
 
@@ -11,7 +12,9 @@ runtime ownership, production dependency inventory, SBOM inputs, and release evi
 gates. The policy and checker result conform to:
 
 - `schemas/release/release-policy.v1.schema.json`;
-- `schemas/release/release-readiness-result.v1.schema.json`.
+- `schemas/release/release-readiness-result.v1.schema.json` for legacy single-profile inspection;
+- `schemas/release/release-readiness-result.v1.1.schema.json` for promotion input; and
+- `schemas/release/source-revision-manifest.v1.schema.json`.
 
 Run the dependency-free checker from the repository root:
 
@@ -28,6 +31,36 @@ both `--install-manifest <path>` and `--profile <id>`. The manifest must be gene
 `tools/create_install_manifest.py`; the checker does not walk or execute the staged tree.
 Supplying one manifest validates only that selected profile. Every unselected profile remains
 `PACKAGE_CONTENT_NOT_CHECKED`, so one platform cannot make the multi-platform policy ready.
+The legacy invocation and v1.0 result remain unchanged.
+
+## Source-bound promotion input
+
+Generate source identity only from an exact, clean Git repository root, with the output outside the
+repository:
+
+```text
+python -B tools/create_source_revision_manifest.py \
+  --root . \
+  --output <external-path>/source-revision.json \
+  --product-version 0.1.0
+```
+
+The generator accepts only a commit object, a clean tracked index and worktree, stage-zero regular
+or executable files, and no `assume-unchanged` or `skip-worktree` entries. It records the commit,
+tree, and a domain-separated digest over sorted path/mode/blob index records. It intentionally does
+not include untracked files. Candidate builds therefore require the named committed tree or a clean
+export; this manifest is not proof that a binary was built from that tree.
+The generator repeats the tracked source snapshot before writing, but it cannot defend against a
+same-user process that races filesystem namespace changes. Promotion collection must run in an
+isolated workspace controlled by the invoking account.
+
+A v1.1 promotion inspection adds `--source-manifest <path>` and exactly one
+`--profile-manifest <profile>=<path>` for each of `linux-x86_64`,
+`windows-mingw-x86_64`, and `windows-msvc-x86_64`. The manifest-set digest is ordering-independent,
+domain-separated, and reports every profile digest plus the policy-contract digest. These input
+manifests remain self-declared `provided_untrusted` data. Even when all three are structurally
+valid, `PACKAGE_CONTENT_ATTESTATION_MISSING` remains blocked because the checker did not inspect an
+authenticated staged root.
 
 The current expected blockers are:
 
@@ -127,6 +160,14 @@ manifest. Reusing evidence after either source inputs or staged content changes 
 Changing a policy status without that record also fails closed. The unresolved Windows runtime
 policies are frozen in both policy and checker code; their promotion requires a reviewed checker
 update rather than a status-only edit.
+
+M1.10 additionally accepts invocation-supplied `--evidence <gate>=<path>` only when a verified
+source manifest and complete three-profile set are present. Each record must exactly bind product,
+revision, tree, source-index digest contract and digest, source-input digest, policy-contract digest,
+manifest-set digest contract and digest, subject digest, and `result: "passed"`. These records are
+reported as `provided_untrusted`; they never clear the corresponding gate. A future authorized task
+must define a reviewed trust root or authenticated digest/signature policy before external evidence
+can become `verified`.
 
 The M1.9 source-input digest covers the declared dependency, version, license, and policy inputs;
 it is not a Git source-revision or complete source-tree attestation. The install manifest binds

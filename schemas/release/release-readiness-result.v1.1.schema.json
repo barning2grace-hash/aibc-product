@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aibc.invalid/schemas/release/release-readiness-result.v1.1.schema.json",
+  "title": "AIBC promotion readiness result v1.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "product",
+    "blockers",
+    "license",
+    "sbom",
+    "source",
+    "manifest_set",
+    "evidence",
+    "profiles",
+    "error_code"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.1" },
+    "status": { "enum": ["ready", "blocked", "error"] },
+    "product": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version", "abi_version"],
+          "properties": {
+            "name": { "const": "aibc" },
+            "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+            "abi_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }
+          }
+        }
+      ]
+    },
+    "blockers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "scope"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" },
+          "scope": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      }
+    },
+    "license": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": { "status": { "enum": ["missing", "approved"] } }
+        }
+      ]
+    },
+    "sbom": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "input_count", "direct_dependency_count"],
+          "properties": {
+            "status": { "enum": ["not_generated", "generated"] },
+            "input_count": { "type": "integer", "minimum": 1 },
+            "direct_dependency_count": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "source": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "revision",
+            "tree",
+            "tracked_files_count",
+            "tracked_files_digest_contract",
+            "tracked_files_sha256"
+          ],
+          "properties": {
+            "status": { "enum": ["missing", "verified"] },
+            "revision": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" }
+              ]
+            },
+            "tree": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" }
+              ]
+            },
+            "tracked_files_count": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "integer", "minimum": 1, "maximum": 10000 }
+              ]
+            },
+            "tracked_files_digest_contract": {
+              "oneOf": [
+                { "type": "null" },
+                { "const": "aibc-git-index-v1-sha256" }
+              ]
+            },
+            "tracked_files_sha256": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              ]
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "status": { "const": "missing" } } },
+              "then": {
+                "properties": {
+                  "revision": { "type": "null" },
+                  "tree": { "type": "null" },
+                  "tracked_files_count": { "type": "null" },
+                  "tracked_files_digest_contract": { "type": "null" },
+                  "tracked_files_sha256": { "type": "null" }
+                }
+              },
+              "else": {
+                "properties": {
+                  "revision": { "type": "string" },
+                  "tree": { "type": "string" },
+                  "tracked_files_count": { "type": "integer" },
+                  "tracked_files_digest_contract": {
+                    "const": "aibc-git-index-v1-sha256"
+                  },
+                  "tracked_files_sha256": { "type": "string" }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "manifest_set": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "trust",
+            "profile_count",
+            "digest_contract",
+            "sha256",
+            "policy_contract_sha256",
+            "profiles"
+          ],
+          "properties": {
+            "status": { "enum": ["not_supplied", "partial", "complete"] },
+            "trust": { "enum": ["none", "provided_untrusted", "verified"] },
+            "profile_count": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "digest_contract": {
+              "const": "aibc-profile-manifest-set-v1-sha256"
+            },
+            "sha256": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              ]
+            },
+            "policy_contract_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "profiles": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["profile", "sha256"],
+                "properties": {
+                  "profile": {
+                    "enum": [
+                      "linux-x86_64",
+                      "windows-mingw-x86_64",
+                      "windows-msvc-x86_64"
+                    ]
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "status": { "const": "not_supplied" } } },
+              "then": {
+                "properties": {
+                  "trust": { "const": "none" },
+                  "profile_count": { "const": 0 },
+                  "sha256": { "type": "null" },
+                  "profiles": { "maxItems": 0 }
+                }
+              }
+            },
+            {
+              "if": { "properties": { "status": { "const": "partial" } } },
+              "then": {
+                "properties": {
+                  "trust": { "const": "provided_untrusted" },
+                  "profile_count": { "const": 1 },
+                  "sha256": { "type": "null" },
+                  "profiles": { "minItems": 1, "maxItems": 1 }
+                }
+              }
+            },
+            {
+              "if": { "properties": { "status": { "const": "complete" } } },
+              "then": {
+                "properties": {
+                  "trust": { "enum": ["provided_untrusted", "verified"] },
+                  "profile_count": { "const": 3 },
+                  "sha256": { "type": "string" },
+                  "profiles": {
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "allOf": [
+                      {
+                        "contains": {
+                          "properties": { "profile": { "const": "linux-x86_64" } },
+                          "required": ["profile"]
+                        },
+                        "minContains": 1,
+                        "maxContains": 1
+                      },
+                      {
+                        "contains": {
+                          "properties": {
+                            "profile": { "const": "windows-mingw-x86_64" }
+                          },
+                          "required": ["profile"]
+                        },
+                        "minContains": 1,
+                        "maxContains": 1
+                      },
+                      {
+                        "contains": {
+                          "properties": {
+                            "profile": { "const": "windows-msvc-x86_64" }
+                          },
+                          "required": ["profile"]
+                        },
+                        "minContains": 1,
+                        "maxContains": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "evidence": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["remote_ci", "reproducibility", "signature", "provenance"],
+          "properties": {
+            "remote_ci": { "enum": ["missing", "provided_untrusted", "verified"] },
+            "reproducibility": { "enum": ["missing", "provided_untrusted", "verified"] },
+            "signature": { "enum": ["missing", "provided_untrusted", "verified"] },
+            "provenance": { "enum": ["missing", "provided_untrusted", "verified"] }
+          }
+        }
+      ]
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "content_checked", "content_valid"],
+        "properties": {
+          "id": {
+            "enum": [
+              "linux-x86_64",
+              "windows-mingw-x86_64",
+              "windows-msvc-x86_64"
+            ]
+          },
+          "status": { "enum": ["ready", "blocked"] },
+          "content_checked": { "type": "boolean" },
+          "content_valid": { "type": "boolean" }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "status": { "const": "ready" } } },
+            "then": {
+              "properties": {
+                "content_checked": { "const": true },
+                "content_valid": { "const": true }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "content_valid": { "const": true } } },
+            "then": { "properties": { "content_checked": { "const": true } } }
+          }
+        ]
+      }
+    },
+    "error_code": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "error" } } },
+      "then": {
+        "properties": {
+          "product": { "type": "null" },
+          "blockers": { "maxItems": 0 },
+          "license": { "type": "null" },
+          "sbom": { "type": "null" },
+          "source": { "type": "null" },
+          "manifest_set": { "type": "null" },
+          "evidence": { "type": "null" },
+          "profiles": { "maxItems": 0 },
+          "error_code": { "type": "string" }
+        }
+      },
+      "else": {
+        "properties": {
+          "product": { "type": "object" },
+          "license": { "type": "object" },
+          "sbom": { "type": "object" },
+          "source": { "type": "object" },
+          "manifest_set": { "type": "object" },
+          "evidence": { "type": "object" },
+          "profiles": {
+            "minItems": 3,
+            "maxItems": 3,
+            "allOf": [
+              {
+                "contains": {
+                  "properties": { "id": { "const": "linux-x86_64" } },
+                  "required": ["id"]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": { "id": { "const": "windows-mingw-x86_64" } },
+                  "required": ["id"]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": { "id": { "const": "windows-msvc-x86_64" } },
+                  "required": ["id"]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            ]
+          },
+          "error_code": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "ready" } } },
+      "then": {
+        "properties": {
+          "blockers": { "maxItems": 0 },
+          "license": { "properties": { "status": { "const": "approved" } } },
+          "sbom": { "properties": { "status": { "const": "generated" } } },
+          "source": { "properties": { "status": { "const": "verified" } } },
+          "manifest_set": {
+            "properties": {
+              "status": { "const": "complete" },
+              "trust": { "const": "verified" },
+              "profile_count": { "const": 3 },
+              "sha256": { "type": "string" }
+            }
+          },
+          "evidence": {
+            "properties": {
+              "remote_ci": { "const": "verified" },
+              "reproducibility": { "const": "verified" },
+              "signature": { "const": "verified" },
+              "provenance": { "const": "verified" }
+            }
+          },
+          "profiles": {
+            "items": {
+              "properties": {
+                "status": { "const": "ready" },
+                "content_checked": { "const": true },
+                "content_valid": { "const": true }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "properties": { "blockers": { "minItems": 1 } } }
+    }
+  ]
+}

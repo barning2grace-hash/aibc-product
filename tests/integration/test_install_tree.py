@@ -261,6 +261,8 @@ def main() -> int:
         "share/aibc/schemas/native/worker-request.v1.1.schema.json",
         "share/aibc/schemas/release/release-policy.v1.schema.json",
         "share/aibc/schemas/release/release-readiness-result.v1.schema.json",
+        "share/aibc/schemas/release/release-readiness-result.v1.1.schema.json",
+        "share/aibc/schemas/release/source-revision-manifest.v1.schema.json",
         "share/doc/aibc/PACKAGING_AND_LICENSE_READINESS.md",
         "share/doc/aibc/README.md",
         "share/doc/aibc/THIRD_PARTY_NOTICES.md",

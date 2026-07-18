@@ -11,6 +11,8 @@ import stat
 import sys
 from typing import Any
 
+from create_source_revision_manifest import SourceManifestError, collect_source_state
+
 
 FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -55,6 +57,8 @@ EXPECTED_COMMON_REQUIRED_PATHS = frozenset(
         "share/aibc/schemas/native/worker-request.v1.1.schema.json",
         "share/aibc/schemas/release/release-policy.v1.schema.json",
         "share/aibc/schemas/release/release-readiness-result.v1.schema.json",
+        "share/aibc/schemas/release/release-readiness-result.v1.1.schema.json",
+        "share/aibc/schemas/release/source-revision-manifest.v1.schema.json",
         "share/doc/aibc/PACKAGING_AND_LICENSE_READINESS.md",
         "share/doc/aibc/README.md",
         "share/doc/aibc/THIRD_PARTY_NOTICES.md",
@@ -251,19 +255,75 @@ def reject_nonfinite(value: str) -> None:
 
 
 def load_json(path: pathlib.Path, maximum_bytes: int, error_code: str) -> Any:
-    if not is_plain_regular_file(path):
-        fail(error_code)
+    document, _ = load_external_json_snapshot(path, maximum_bytes, error_code)
+    return document
+
+
+def parse_json_payload(payload: bytes, error_code: str) -> Any:
     try:
-        if path.stat().st_size > maximum_bytes:
-            fail(error_code)
-        payload = path.read_text(encoding="utf-8")
         return json.loads(
-            payload,
+            payload.decode("utf-8", errors="strict"),
             object_pairs_hook=reject_duplicate_keys,
             parse_constant=reject_nonfinite,
         )
-    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
+    except (UnicodeError, json.JSONDecodeError, RecursionError):
         fail(error_code)
+
+
+def load_external_json_snapshot(
+    path: pathlib.Path, maximum_bytes: int, error_code: str
+) -> tuple[Any, str]:
+    flags = os.O_RDONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = -1
+    try:
+        descriptor = os.open(path, flags)
+        before = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or is_windows_reparse(before)
+            or before.st_size > maximum_bytes
+        ):
+            fail(error_code)
+        chunks: list[bytes] = []
+        remaining = maximum_bytes + 1
+        while remaining > 0:
+            block = os.read(descriptor, min(1024 * 1024, remaining))
+            if not block:
+                break
+            chunks.append(block)
+            remaining -= len(block)
+        payload = b"".join(chunks)
+        after = os.fstat(descriptor)
+        identity_before = (
+            before.st_dev,
+            before.st_ino,
+            before.st_size,
+            getattr(before, "st_mtime_ns", None),
+        )
+        identity_after = (
+            after.st_dev,
+            after.st_ino,
+            after.st_size,
+            getattr(after, "st_mtime_ns", None),
+        )
+        if (
+            len(payload) > maximum_bytes
+            or len(payload) != before.st_size
+            or identity_before != identity_after
+        ):
+            fail(error_code)
+    except ReadinessError:
+        raise
+    except OSError:
+        fail(error_code)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    return parse_json_payload(payload, error_code), hashlib.sha256(payload).hexdigest()
 
 
 def sha256_file(path: pathlib.Path) -> str:
@@ -302,6 +362,20 @@ def policy_contract_sha256(policy: dict[str, Any]) -> str:
         "common_required_paths": policy["common_required_paths"],
         "common_forbidden_prefixes": policy["common_forbidden_prefixes"],
         "profiles": policy["profiles"],
+    }
+    return canonical_sha256(contract)
+
+
+def manifest_set_sha256(
+    product: dict[str, Any], records: list[dict[str, str]]
+) -> str:
+    contract = {
+        "kind": "aibc-profile-manifest-set",
+        "schema_version": "1.0",
+        "product": product["name"],
+        "product_version": product["version"],
+        "digest_algorithm": "sha256",
+        "profiles": records,
     }
     return canonical_sha256(contract)
 
@@ -1101,9 +1175,11 @@ def validate_sbom(
     if SHA256_PATTERN.fullmatch(expected_digest) is None:
         fail("SBOM_EVIDENCE_INVALID")
     artifact = repository_file(root, artifact_relative, "SBOM_EVIDENCE_INVALID")
-    if sha256_file(artifact) != expected_digest:
+    document, artifact_digest = load_external_json_snapshot(
+        artifact, MAX_EVIDENCE_BYTES, "SBOM_EVIDENCE_INVALID"
+    )
+    if artifact_digest != expected_digest:
         fail("SBOM_EVIDENCE_INVALID")
-    document = load_json(artifact, MAX_EVIDENCE_BYTES, "SBOM_EVIDENCE_INVALID")
     validate_spdx_document(
         document,
         policy,
@@ -1136,9 +1212,11 @@ def validate_evidence_document(
         fail("RELEASE_EVIDENCE_INVALID")
     relative = validate_repository_path(gate["artifact_file"], "RELEASE_EVIDENCE_INVALID")
     artifact = repository_file(root, relative, "RELEASE_EVIDENCE_INVALID")
-    if sha256_file(artifact) != gate["artifact_sha256"]:
+    document, artifact_digest = load_external_json_snapshot(
+        artifact, MAX_POLICY_BYTES, "RELEASE_EVIDENCE_INVALID"
+    )
+    if artifact_digest != gate["artifact_sha256"]:
         fail("RELEASE_EVIDENCE_INVALID")
-    document = load_json(artifact, MAX_POLICY_BYTES, "RELEASE_EVIDENCE_INVALID")
     expected = {
         "schema_version": "1.0",
         "kind": EVIDENCE_KINDS[gate_name],
@@ -1154,6 +1232,72 @@ def validate_evidence_document(
     if document != expected:
         fail("RELEASE_EVIDENCE_INVALID")
     return True
+
+
+def validate_source_manifest(
+    root: pathlib.Path, path: pathlib.Path, product: dict[str, Any]
+) -> dict[str, Any]:
+    document, _ = load_external_json_snapshot(
+        path, MAX_POLICY_BYTES, "SOURCE_REVISION_EVIDENCE_INVALID"
+    )
+    document = require_object(
+        document,
+        {
+            "schema_version",
+            "kind",
+            "product",
+            "product_version",
+            "vcs",
+            "object_format",
+            "revision",
+            "tree",
+            "tracked_files_count",
+            "tracked_files_digest_contract",
+            "tracked_files_sha256",
+        },
+        "SOURCE_REVISION_EVIDENCE_INVALID",
+    )
+    try:
+        expected = collect_source_state(root, product["version"])
+    except SourceManifestError:
+        fail("SOURCE_REVISION_EVIDENCE_INVALID")
+    if document != expected:
+        fail("SOURCE_REVISION_EVIDENCE_INVALID")
+    return document
+
+
+def validate_external_evidence(
+    path: pathlib.Path,
+    gate_name: str,
+    product: dict[str, Any],
+    source_state: dict[str, Any],
+    source_digest: str,
+    contract_digest: str,
+    manifest_set_digest: str,
+) -> None:
+    document, _ = load_external_json_snapshot(
+        path, MAX_POLICY_BYTES, "RELEASE_EVIDENCE_INVALID"
+    )
+    expected = {
+        "schema_version": "1.0",
+        "kind": EVIDENCE_KINDS[gate_name],
+        "product": product["name"],
+        "product_version": product["version"],
+        "source_revision": source_state["revision"],
+        "source_tree": source_state["tree"],
+        "source_index_digest_contract": source_state[
+            "tracked_files_digest_contract"
+        ],
+        "source_index_sha256": source_state["tracked_files_sha256"],
+        "source_inputs_sha256": source_digest,
+        "policy_contract_sha256": contract_digest,
+        "manifest_set_digest_contract": "aibc-profile-manifest-set-v1-sha256",
+        "manifest_set_sha256": manifest_set_digest,
+        "subject_sha256": manifest_set_digest,
+        "result": "passed",
+    }
+    if document != expected:
+        fail("RELEASE_EVIDENCE_INVALID")
 
 
 def validate_profiles(policy: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1261,8 +1405,10 @@ def validate_manifest(
     profile: dict[str, Any],
     common_required: list[str],
     common_forbidden: list[str],
-) -> list[dict[str, str]]:
-    manifest = load_json(path, MAX_EVIDENCE_BYTES, "INSTALL_MANIFEST_INVALID")
+) -> tuple[list[dict[str, str]], str]:
+    manifest, manifest_digest = load_external_json_snapshot(
+        path, MAX_EVIDENCE_BYTES, "INSTALL_MANIFEST_INVALID"
+    )
     manifest = require_object(
         manifest,
         {"schema_version", "product", "product_version", "files"},
@@ -1347,7 +1493,7 @@ def validate_manifest(
         if any(path_value.startswith(candidate) for path_value in normalized):
             blockers.append({"code": "PACKAGE_FORBIDDEN_PREFIX_PRESENT", "scope": scope})
             break
-    return blockers
+    return blockers, manifest_digest
 
 
 def validate_policy(root: pathlib.Path, policy_path: pathlib.Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -1374,9 +1520,9 @@ def validate_policy(root: pathlib.Path, policy_path: pathlib.Path) -> tuple[dict
     return policy, profiles
 
 
-def error_result(code: str) -> dict[str, Any]:
-    return {
-        "schema_version": "1.0",
+def error_result(code: str, promotion_mode: bool) -> dict[str, Any]:
+    result = {
+        "schema_version": "1.1" if promotion_mode else "1.0",
         "status": "error",
         "product": None,
         "blockers": [],
@@ -1385,6 +1531,9 @@ def error_result(code: str) -> dict[str, Any]:
         "profiles": [],
         "error_code": code,
     }
+    if promotion_mode:
+        result.update({"source": None, "manifest_set": None, "evidence": None})
+    return result
 
 
 def readiness_result(
@@ -1393,6 +1542,10 @@ def readiness_result(
     profiles: list[dict[str, Any]],
     manifest_path: pathlib.Path | None,
     profile_id: str | None,
+    source_manifest_path: pathlib.Path | None,
+    profile_manifests: dict[str, pathlib.Path],
+    external_evidence: dict[str, pathlib.Path],
+    promotion_mode: bool,
 ) -> dict[str, Any]:
     product = policy["product"]
     blockers: list[dict[str, str]] = []
@@ -1404,6 +1557,14 @@ def readiness_result(
             fail("UNKNOWN_PROFILE")
     if (manifest_path is None) != (selected is None):
         fail("INVALID_ARGUMENTS")
+    if manifest_path is not None and profile_manifests:
+        fail("INVALID_ARGUMENTS")
+
+    source_state: dict[str, Any] | None = None
+    if source_manifest_path is not None:
+        source_state = validate_source_manifest(root, source_manifest_path, product)
+    elif promotion_mode:
+        blockers.append({"code": "SOURCE_REVISION_EVIDENCE_MISSING", "scope": "global"})
 
     license_approved = validate_license(root, policy["license"], product)
     if not license_approved:
@@ -1421,10 +1582,41 @@ def readiness_result(
 
     package_blockers: list[dict[str, str]] = []
     install_manifest_digest: str | None = None
-    if manifest_path is None:
+    manifest_set_digest: str | None = None
+    manifest_records: list[dict[str, str]] = []
+    checked_profile_ids: set[str] = set()
+    if profile_manifests:
+        expected_ids = {profile["id"] for profile in profiles}
+        if set(profile_manifests) != expected_ids:
+            fail("PROFILE_MANIFEST_SET_INVALID")
+        for profile in profiles:
+            aggregate_path = profile_manifests[profile["id"]]
+            profile_blockers, manifest_digest = validate_manifest(
+                aggregate_path,
+                product,
+                profile,
+                policy["common_required_paths"],
+                policy["common_forbidden_prefixes"],
+            )
+            package_blockers.extend(profile_blockers)
+            manifest_records.append(
+                {
+                    "profile": profile["id"],
+                    "sha256": manifest_digest,
+                }
+            )
+            checked_profile_ids.add(profile["id"])
+        manifest_records.sort(key=lambda item: item["profile"])
+        manifest_set_digest = manifest_set_sha256(product, manifest_records)
+        blockers.extend(package_blockers)
+        if promotion_mode:
+            blockers.append(
+                {"code": "PACKAGE_CONTENT_ATTESTATION_MISSING", "scope": "global"}
+            )
+    elif manifest_path is None:
         blockers.append({"code": "PACKAGE_CONTENT_NOT_CHECKED", "scope": "global"})
     else:
-        package_blockers = validate_manifest(
+        package_blockers, install_manifest_digest = validate_manifest(
             manifest_path,
             product,
             selected,
@@ -1440,25 +1632,59 @@ def readiness_result(
             if profile["id"] != selected["id"]
         )
         blockers.extend(package_blockers)
-        install_manifest_digest = sha256_file(manifest_path)
+        manifest_records.append(
+            {"profile": selected["id"], "sha256": install_manifest_digest}
+        )
+        checked_profile_ids.add(selected["id"])
 
     evidence = require_object(
         policy["evidence"], {"remote_ci", "reproducibility", "signature", "provenance"}
     )
+    evidence_results: dict[str, str] = {}
     for gate_name in sorted(GLOBAL_GATES):
         gate = require_object(
             evidence[gate_name], {"status", "artifact_file", "artifact_sha256"}
         )
-        if not validate_evidence_document(
-            root,
-            gate_name,
-            gate,
-            product,
-            source_digest,
-            contract_digest,
-            profile_id,
-            install_manifest_digest,
-        ):
+        verified = False
+        if gate_name in external_evidence:
+            pending_status, _, _ = GLOBAL_GATES[gate_name]
+            require_optional_path_pair(
+                gate,
+                pending_status,
+                GLOBAL_GATES[gate_name][1],
+                "RELEASE_EVIDENCE_INVALID",
+            )
+            if (
+                gate["status"] != pending_status
+                or source_state is None
+                or manifest_set_digest is None
+            ):
+                fail("RELEASE_EVIDENCE_INVALID")
+            validate_external_evidence(
+                external_evidence[gate_name],
+                gate_name,
+                product,
+                source_state,
+                source_digest,
+                contract_digest,
+                manifest_set_digest,
+            )
+            evidence_results[gate_name] = "provided_untrusted"
+        else:
+            if promotion_mode and gate["status"] != GLOBAL_GATES[gate_name][0]:
+                fail("RELEASE_EVIDENCE_INVALID")
+            verified = validate_evidence_document(
+                root,
+                gate_name,
+                gate,
+                product,
+                source_digest,
+                contract_digest,
+                profile_id,
+                install_manifest_digest,
+            )
+            evidence_results[gate_name] = "verified" if verified else "missing"
+        if not verified:
             blockers.append({"code": GLOBAL_GATES[gate_name][2], "scope": "global"})
 
     for profile in profiles:
@@ -1470,7 +1696,7 @@ def readiness_result(
     profile_results: list[dict[str, Any]] = []
     global_blocked = any(item["scope"] == "global" for item in blockers)
     for profile in profiles:
-        checked = selected is not None and profile["id"] == selected["id"]
+        checked = profile["id"] in checked_profile_ids
         package_valid = checked and not any(
             item["scope"] == profile["id"] and item["code"].startswith("PACKAGE_")
             for item in package_blockers
@@ -1487,8 +1713,8 @@ def readiness_result(
             }
         )
 
-    return {
-        "schema_version": "1.0",
+    result = {
+        "schema_version": "1.1" if promotion_mode else "1.0",
         "status": "blocked" if blockers else "ready",
         "product": product,
         "blockers": blockers,
@@ -1501,6 +1727,46 @@ def readiness_result(
         "profiles": profile_results,
         "error_code": None,
     }
+    if promotion_mode:
+        result.update(
+            {
+                "source": {
+                    "status": "verified" if source_state is not None else "missing",
+                    "revision": source_state["revision"] if source_state is not None else None,
+                    "tree": source_state["tree"] if source_state is not None else None,
+                    "tracked_files_count": (
+                        source_state["tracked_files_count"] if source_state is not None else None
+                    ),
+                    "tracked_files_digest_contract": (
+                        source_state["tracked_files_digest_contract"]
+                        if source_state is not None
+                        else None
+                    ),
+                    "tracked_files_sha256": (
+                        source_state["tracked_files_sha256"] if source_state is not None else None
+                    ),
+                },
+                "manifest_set": {
+                    "status": (
+                        "complete"
+                        if manifest_set_digest is not None
+                        else "partial"
+                        if manifest_path is not None
+                        else "not_supplied"
+                    ),
+                    "trust": (
+                        "provided_untrusted" if manifest_records else "none"
+                    ),
+                    "profile_count": len(checked_profile_ids),
+                    "digest_contract": "aibc-profile-manifest-set-v1-sha256",
+                    "sha256": manifest_set_digest,
+                    "policy_contract_sha256": contract_digest,
+                    "profiles": manifest_records,
+                },
+                "evidence": evidence_results,
+            }
+        )
+    return result
 
 
 def reject_windows_namespace(value: str, code: str) -> None:
@@ -1508,20 +1774,53 @@ def reject_windows_namespace(value: str, code: str) -> None:
         fail(code)
     normalized = value.replace("/", "\\")
     drive = pathlib.PureWindowsPath(value).drive
-    if normalized.startswith(("\\\\?\\", "\\\\.\\")) or drive.startswith("\\\\"):
+    if normalized.startswith(("\\\\?\\", "\\\\.\\", "\\??\\", "\\\\??\\")) or drive.startswith("\\\\"):
         fail(code)
+    remainder = normalized[len(drive) :]
+    if ":" in remainder:
+        fail(code)
+    for component in remainder.split("\\"):
+        if not component:
+            continue
+        if component in (".", ".."):
+            continue
+        if component.rstrip(" .") != component:
+            fail(code)
+        if component.split(".", 1)[0].casefold() in WINDOWS_RESERVED_NAMES:
+            fail(code)
+
+
+def checked_existing_path(
+    value: str, code: str, *, directory: bool
+) -> pathlib.Path:
+    reject_windows_namespace(value, code)
+    path = pathlib.Path(os.path.abspath(value))
+    parts = path.parts
+    if not parts:
+        fail(code)
+    current = pathlib.Path(parts[0])
+    for index, part in enumerate(parts):
+        if index > 0:
+            current = current / part
+        try:
+            metadata = current.lstat()
+        except OSError:
+            fail(code)
+        if current.is_symlink() or is_windows_reparse(metadata):
+            fail(code)
+        if index < len(parts) - 1 and not stat.S_ISDIR(metadata.st_mode):
+            fail(code)
+    metadata = path.lstat()
+    if directory:
+        if not stat.S_ISDIR(metadata.st_mode):
+            fail(code)
+    elif not stat.S_ISREG(metadata.st_mode):
+        fail(code)
+    return path.resolve(strict=True)
 
 
 def requested_root(value: str) -> pathlib.Path:
-    reject_windows_namespace(value, "UNSAFE_ROOT")
-    path = pathlib.Path(os.path.abspath(value))
-    try:
-        metadata = path.lstat()
-    except OSError:
-        fail("UNSAFE_ROOT")
-    if not stat.S_ISDIR(metadata.st_mode) or path.is_symlink() or is_windows_reparse(metadata):
-        fail("UNSAFE_ROOT")
-    return path.resolve(strict=True)
+    return checked_existing_path(value, "UNSAFE_ROOT", directory=True)
 
 
 def policy_path_within_root(root: pathlib.Path, value: str) -> pathlib.Path:
@@ -1535,26 +1834,22 @@ def policy_path_within_root(root: pathlib.Path, value: str) -> pathlib.Path:
     return path
 
 
-def manifest_path(value: str) -> pathlib.Path:
-    reject_windows_namespace(value, "INSTALL_MANIFEST_INVALID")
-    path = pathlib.Path(os.path.abspath(value))
-    parts = path.parts
-    if not parts:
-        fail("INSTALL_MANIFEST_INVALID")
-    current = pathlib.Path(parts[0])
-    for index, part in enumerate(parts[1:], start=1):
-        current = current / part
-        try:
-            metadata = current.lstat()
-        except OSError:
-            fail("INSTALL_MANIFEST_INVALID")
-        if current.is_symlink() or is_windows_reparse(metadata):
-            fail("INSTALL_MANIFEST_INVALID")
-        if index < len(parts) - 1 and not stat.S_ISDIR(metadata.st_mode):
-            fail("INSTALL_MANIFEST_INVALID")
-    if current != path or not is_plain_regular_file(path):
-        fail("INSTALL_MANIFEST_INVALID")
-    return path
+def manifest_path(value: str, code: str = "INSTALL_MANIFEST_INVALID") -> pathlib.Path:
+    return checked_existing_path(value, code, directory=False)
+
+
+def assigned_paths(
+    values: list[str], allowed: set[str], code: str, path_code: str
+) -> dict[str, pathlib.Path]:
+    result: dict[str, pathlib.Path] = {}
+    for value in values:
+        if not isinstance(value, str) or "=" not in value:
+            fail(code)
+        name, path_text = value.split("=", 1)
+        if name not in allowed or name in result or not path_text:
+            fail(code)
+        result[name] = manifest_path(path_text, path_code)
+    return result
 
 
 def emit(document: dict[str, Any]) -> None:
@@ -1568,20 +1863,60 @@ def main() -> int:
     parser.add_argument("--policy", required=True)
     parser.add_argument("--install-manifest")
     parser.add_argument("--profile")
+    parser.add_argument("--source-manifest")
+    parser.add_argument("--profile-manifest", action="append", default=[])
+    parser.add_argument("--evidence", action="append", default=[])
+    promotion_mode = any(
+        argument == option or argument.startswith(option + "=")
+        for argument in sys.argv[1:]
+        for option in ("--source-manifest", "--profile-manifest", "--evidence")
+    )
     try:
         args = parser.parse_args()
         root = requested_root(args.root)
         policy_path = policy_path_within_root(root, args.policy)
         policy, profiles = validate_policy(root, policy_path)
         install_manifest = manifest_path(args.install_manifest) if args.install_manifest else None
-        result = readiness_result(root, policy, profiles, install_manifest, args.profile)
+        source_manifest = (
+            manifest_path(args.source_manifest, "SOURCE_REVISION_EVIDENCE_INVALID")
+            if args.source_manifest
+            else None
+        )
+        profile_manifests = assigned_paths(
+            args.profile_manifest,
+            set(EXPECTED_PROFILES),
+            "PROFILE_MANIFEST_SET_INVALID",
+            "INSTALL_MANIFEST_INVALID",
+        )
+        external_evidence = assigned_paths(
+            args.evidence,
+            set(GLOBAL_GATES),
+            "RELEASE_EVIDENCE_INVALID",
+            "RELEASE_EVIDENCE_INVALID",
+        )
+        if (
+            (profile_manifests and (install_manifest is not None or args.profile is not None))
+            or (external_evidence and (source_manifest is None or not profile_manifests))
+        ):
+            fail("INVALID_ARGUMENTS")
+        result = readiness_result(
+            root,
+            policy,
+            profiles,
+            install_manifest,
+            args.profile,
+            source_manifest,
+            profile_manifests,
+            external_evidence,
+            promotion_mode,
+        )
         emit(result)
         return 0 if result["status"] == "ready" else 2
     except ReadinessError as error:
-        emit(error_result(error.code))
+        emit(error_result(error.code, promotion_mode))
         return 1
     except (OSError, UnicodeError, ValueError, TypeError, RecursionError):
-        emit(error_result("READINESS_CHECK_FAILED"))
+        emit(error_result("READINESS_CHECK_FAILED", promotion_mode))
         return 1
 
 

@@ -22,6 +22,25 @@ jobs:
           persist-credentials: false
       - name: Repository policy
         run: python3 tools/check_policy.py --root .
+      - name: Bind clean source revision
+        env:
+          SOURCE_MANIFEST: ${{ runner.temp }}/aibc-source-revision.json
+        run: |
+          python3 -B tools/create_source_revision_manifest.py \
+            --root . \
+            --output "$SOURCE_MANIFEST" \
+            --product-version 0.1.0
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open(os.environ["SOURCE_MANIFEST"], encoding="utf-8") as source:
+              document = json.load(source)
+          assert document["schema_version"] == "1.0"
+          assert document["kind"] == "aibc-source-revision"
+          assert document["revision"] == os.environ["GITHUB_SHA"]
+          assert document["tracked_files_digest_contract"] == "aibc-git-index-v1-sha256"
+          PY
       - name: Release readiness remains fail closed
         run: |
           python3 - <<'PY'
@@ -62,6 +81,47 @@ jobs:
           actual = {(item["code"], item["scope"]) for item in document["blockers"]}
           assert document["status"] == "blocked"
           assert actual == expected, (actual, expected)
+          PY
+      - name: Source-bound readiness remains fail closed
+        env:
+          SOURCE_MANIFEST: ${{ runner.temp }}/aibc-source-revision.json
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          result = subprocess.run(
+              [
+                  sys.executable,
+                  "-B",
+                  "tools/check_release_readiness.py",
+                  "--root",
+                  ".",
+                  "--policy",
+                  "packaging/release-policy.v1.json",
+                  "--source-manifest",
+                  os.environ["SOURCE_MANIFEST"],
+              ],
+              check=False,
+              capture_output=True,
+              text=True,
+              timeout=30,
+          )
+          assert result.returncode == 2, result.stdout
+          assert result.stderr == "", result.stderr
+          assert result.stdout.count("\n") == 1, result.stdout
+          document = json.loads(result.stdout)
+          blockers = {(item["code"], item["scope"]) for item in document["blockers"]}
+          assert document["schema_version"] == "1.1"
+          assert document["status"] == "blocked"
+          assert document["source"]["status"] == "verified"
+          assert document["source"]["revision"] == os.environ["GITHUB_SHA"]
+          assert ("SOURCE_REVISION_EVIDENCE_MISSING", "global") not in blockers
+          assert ("PACKAGE_CONTENT_NOT_CHECKED", "global") in blockers
+          assert document["manifest_set"]["status"] == "not_supplied"
+          assert document["manifest_set"]["trust"] == "none"
           PY
       - name: Native formatting
         run: |

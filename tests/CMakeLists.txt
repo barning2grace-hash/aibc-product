@@ -337,6 +337,17 @@ add_test(NAME unit_install_manifest
 )
 set_tests_properties(unit_install_manifest PROPERTIES LABELS "unit;negative;release")
 
+add_test(NAME unit_source_revision_manifest
+    COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tools/test_create_source_revision_manifest.py"
+            --tool "${CMAKE_SOURCE_DIR}/tools/create_source_revision_manifest.py"
+            --schema "${CMAKE_SOURCE_DIR}/schemas/release/source-revision-manifest.v1.schema.json"
+)
+set_tests_properties(unit_source_revision_manifest PROPERTIES
+    LABELS "unit;negative;release"
+    TIMEOUT 60
+)
+
 add_test(NAME integration_release_metadata
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_release_metadata.py"
             --root "${CMAKE_SOURCE_DIR}"
@@ -413,10 +424,13 @@ add_test(NAME policy_release_readiness
             --policy "${CMAKE_SOURCE_DIR}/packaging/release-policy.v1.json"
             --policy-schema "${CMAKE_SOURCE_DIR}/schemas/release/release-policy.v1.schema.json"
             --result-schema "${CMAKE_SOURCE_DIR}/schemas/release/release-readiness-result.v1.schema.json"
+            --promotion-result-schema "${CMAKE_SOURCE_DIR}/schemas/release/release-readiness-result.v1.1.schema.json"
+            --source-schema "${CMAKE_SOURCE_DIR}/schemas/release/source-revision-manifest.v1.schema.json"
+            --source-tool "${CMAKE_SOURCE_DIR}/tools/create_source_revision_manifest.py"
 )
 set_tests_properties(policy_release_readiness PROPERTIES
     LABELS "policy;release;negative"
-    TIMEOUT 60
+    TIMEOUT 120
 )
 
 add_test(NAME policy_secret_matcher
