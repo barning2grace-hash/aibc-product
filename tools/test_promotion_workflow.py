@@ -55,6 +55,12 @@ def validate(text: str) -> None:
         text.count("producer-revision: ${{ steps.producer-context.outputs.revision }}") == 3,
         "producer revision",
     )
+    job_env_blocks = re.findall(r"(?m)^    env:\n((?:^      [^\n]*\n)+)", text)
+    require(
+        all("${{ runner.temp }}" not in block for block in job_env_blocks),
+        "runner context in job env",
+    )
+    require(text.count("- name: Bind runner temp paths") == 4, "runner temp initialization")
     require(text.count("--profile-producer") == 3, "producer binding")
     require(text.count("skip-decompress: true") == 3, "direct download")
     require(text.count("digest-mismatch: error") == 3, "download digest policy")
@@ -103,6 +109,14 @@ def main() -> int:
     expect_mutation_failure(text, "archive: false", "archive: true", "archive")
     expect_mutation_failure(text, "id-token: write", "id-token: read", "OIDC")
     expect_mutation_failure(text, "12.2.0", "latest", "MinGW")
+    expect_mutation_failure(
+        text,
+        "      CXX: g++\n    steps:",
+        "      CXX: g++\n"
+        "      AIBC_STAGE_ROOT: ${{ runner.temp }}/aibc-stage-linux\n"
+        "    steps:",
+        "job env runner context",
+    )
     expect_mutation_failure(text, "--deny-self-hosted-runners", "", "runner policy")
     expect_mutation_failure(
         text,

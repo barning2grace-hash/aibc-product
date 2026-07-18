@@ -273,8 +273,10 @@ Future remote validation:
   the current repository does not meet the frozen governance requirement.
 - [x] Resolve the plan-capability blocker through the owner-approved change to public visibility;
   connector and CLI inspection confirm the repository is Public and ruleset APIs are available.
-- [ ] Obtain explicit authorization for remote configuration, delivery, and workflow execution.
-- [ ] Audit protected `main` and `release` environment governance.
+- [x] Obtain explicit authorization for environment governance, remote initialization, protected
+  `main`, and draft-PR delivery.
+- [x] Audit protected `main` and `release` environment governance.
+- [ ] Obtain a distinct dispatch actor and explicit authorization for the manual promotion run.
 - [ ] Deliver the reviewed M1.12 content through the repository's approved integration path.
 - [ ] Run one fresh protected-main `promotion-evidence` workflow and obtain approval.
 - [ ] Collect exact current-run/current-attempt artifacts, collection, bundle, and verification.
@@ -347,6 +349,24 @@ preserving its sole reviewer. The post-write response and an independent read co
 environment policy now matches the frozen contract. Protected `main` and a distinct dispatch actor
 remain required before a workflow run can be accepted.
 
+The reviewed identity migration and this plan were committed as
+`02bc643ba0bab73d402c9a1d0a01583c3167f2be` with subject
+`ci: bind promotion evidence to public repository`. Local `main` at the immutable M0 checkpoint
+`19cb05625059d25d66cedc210f8b789cb27e4bdc` and `feat/m1-image-foundations` at `02bc643` were then
+pushed without force. Classic `main` protection now applies to administrators, requires one PR
+approval and last-push approval, dismisses stale approvals, requires linear history and resolved
+conversations, and disallows force pushes and deletion. Draft PR #1 targets `main`; it remains
+unmerged and no tag, release, package, deployment, or manual promotion dispatch occurred.
+
+The first feature-branch push exposed a service-side workflow validation defect before any job
+started. Run `29650282049` had event `push`, zero jobs, no logs, and one GitHub annotation reporting
+that `${{ runner.temp }}` was unavailable in ten job-level `env` expressions. This was validation
+of the newly discovered workflow, not an accepted promotion attempt. The focused correction moves
+temporary-path binding into each job's first runner step through `GITHUB_ENV`, retains
+`${{ runner.temp }}` only in supported step inputs, and adds a mutation test that rejects runner
+context in job-level environment blocks. The failed run will not be rerun; the correction requires
+a new commit and fresh ordinary CI validation.
+
 Local identity-migration validation passed:
 
 - the dependency-free promotion collection/schema suite;
@@ -364,9 +384,10 @@ for this identity-only migration.
 
 Remote governance and attestation acceptance remain `NOT_EVALUATED`. Repository identity and
 access and public-plan capability are resolved, and the `release` reviewer/self-review settings are
-now fully configured. The repository remains empty, so protected `main` does not exist. The sole
-reviewer also cannot approve a run initiated by the same account while self-review prevention is
-active. Creating remote refs and dispatching the workflow remain separate controlled mutations;
-the workflow must not be dispatched until the protected branch and distinct-actor requirements
-are satisfied. Until all remaining milestones pass, M1.12 remains a locally verified mechanism
-rather than accepted remote evidence, and the release-readiness blockers remain unchanged.
+fully configured. Protected `main` now exists at the M0 checkpoint, and Draft PR #1 carries the M1
+changes. The sole reviewer cannot approve either its own PR or a run initiated by the same account
+while self-review prevention is active. The promotion workflow must not be dispatched until the
+service-side workflow correction passes on the exact new head, the PR is independently approved and
+integrated, and a distinct dispatch actor is available. Until all remaining milestones pass, M1.12
+remains a locally verified mechanism rather than accepted remote evidence, and the
+release-readiness blockers remain unchanged.

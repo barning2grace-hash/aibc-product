@@ -29,9 +29,11 @@ jobs:
     env:
       CC: gcc
       CXX: g++
-      AIBC_STAGE_ROOT: ${{ runner.temp }}/aibc-stage-linux
-      AIBC_MANIFEST: ${{ runner.temp }}/linux-x86_64.install-manifest.json
     steps:
+      - name: Bind runner temp paths
+        run: |
+          echo "AIBC_STAGE_ROOT=$RUNNER_TEMP/aibc-stage-linux" >> "$GITHUB_ENV"
+          echo "AIBC_MANIFEST=$RUNNER_TEMP/linux-x86_64.install-manifest.json" >> "$GITHUB_ENV"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
@@ -63,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         id: upload
         with:
-          path: ${{ env.AIBC_MANIFEST }}
+          path: ${{ runner.temp }}/linux-x86_64.install-manifest.json
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -83,10 +85,12 @@ jobs:
       producer-run-id: ${{ steps.producer-context.outputs.run-id }}
       producer-run-attempt: ${{ steps.producer-context.outputs.run-attempt }}
       producer-revision: ${{ steps.producer-context.outputs.revision }}
-    env:
-      AIBC_STAGE_ROOT: ${{ runner.temp }}/aibc-stage-windows-mingw
-      AIBC_MANIFEST: ${{ runner.temp }}/windows-mingw-x86_64.install-manifest.json
     steps:
+      - name: Bind runner temp paths
+        shell: pwsh
+        run: |
+          "AIBC_STAGE_ROOT=$env:RUNNER_TEMP/aibc-stage-windows-mingw" >> $env:GITHUB_ENV
+          "AIBC_MANIFEST=$env:RUNNER_TEMP/windows-mingw-x86_64.install-manifest.json" >> $env:GITHUB_ENV
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
@@ -132,7 +136,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         id: upload
         with:
-          path: ${{ env.AIBC_MANIFEST }}
+          path: ${{ runner.temp }}/windows-mingw-x86_64.install-manifest.json
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -152,10 +156,12 @@ jobs:
       producer-run-id: ${{ steps.producer-context.outputs.run-id }}
       producer-run-attempt: ${{ steps.producer-context.outputs.run-attempt }}
       producer-revision: ${{ steps.producer-context.outputs.revision }}
-    env:
-      AIBC_STAGE_ROOT: ${{ runner.temp }}/aibc-stage-windows-msvc
-      AIBC_MANIFEST: ${{ runner.temp }}/windows-msvc-x86_64.install-manifest.json
     steps:
+      - name: Bind runner temp paths
+        shell: pwsh
+        run: |
+          "AIBC_STAGE_ROOT=$env:RUNNER_TEMP/aibc-stage-windows-msvc" >> $env:GITHUB_ENV
+          "AIBC_MANIFEST=$env:RUNNER_TEMP/windows-msvc-x86_64.install-manifest.json" >> $env:GITHUB_ENV
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
@@ -186,7 +192,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         id: upload
         with:
-          path: ${{ env.AIBC_MANIFEST }}
+          path: ${{ runner.temp }}/windows-msvc-x86_64.install-manifest.json
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -209,13 +215,14 @@ jobs:
       id-token: write
       attestations: write
       artifact-metadata: write
-    env:
-      AIBC_EVIDENCE_ROOT: ${{ runner.temp }}/aibc-evidence
-      AIBC_SOURCE_MANIFEST: ${{ runner.temp }}/aibc-source-revision.json
-      AIBC_READINESS_RESULT: ${{ runner.temp }}/aibc-readiness.json
-      AIBC_COLLECTION: ${{ runner.temp }}/aibc-promotion-collection.json
-      AIBC_VERIFICATION: ${{ runner.temp }}/aibc-attestation-verification.json
     steps:
+      - name: Bind runner temp paths
+        run: |
+          echo "AIBC_EVIDENCE_ROOT=$RUNNER_TEMP/aibc-evidence" >> "$GITHUB_ENV"
+          echo "AIBC_SOURCE_MANIFEST=$RUNNER_TEMP/aibc-source-revision.json" >> "$GITHUB_ENV"
+          echo "AIBC_READINESS_RESULT=$RUNNER_TEMP/aibc-readiness.json" >> "$GITHUB_ENV"
+          echo "AIBC_COLLECTION=$RUNNER_TEMP/aibc-promotion-collection.json" >> "$GITHUB_ENV"
+          echo "AIBC_VERIFICATION=$RUNNER_TEMP/aibc-attestation-verification.json" >> "$GITHUB_ENV"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
@@ -291,7 +298,7 @@ jobs:
       - uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
         id: attest
         with:
-          subject-path: ${{ env.AIBC_COLLECTION }}
+          subject-path: ${{ runner.temp }}/aibc-promotion-collection.json
           show-summary: false
       - name: Install pinned GitHub CLI verifier
         run: |
