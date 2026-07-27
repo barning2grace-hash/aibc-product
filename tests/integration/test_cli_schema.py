@@ -64,10 +64,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as temporary:
         path = pathlib.Path(temporary) / "sample.aibcgray8"
         fixture(path)
+        path = path.resolve(strict=True)
         decoded, code = invoke(
             [cli, "decode", "--input", str(path), "--json", "--plugin", plugin]
         )
-        assert code == 0
+        assert code == 0, decoded
         decode_validator.validate(decoded)
         assert decoded["status"] == "no_symbol" and decoded["symbols"] == []
         assert decoded["trace"] == []
@@ -116,6 +117,7 @@ def main() -> int:
         )
         malformed_path = pathlib.Path(temporary) / "malformed.aibcgray8"
         malformed_path.write_bytes(b"not-a-fixture")
+        malformed_path = malformed_path.resolve(strict=True)
         malformed, code_malformed = invoke(
             [cli, "decode", "--input", str(malformed_path), "--json"]
         )
