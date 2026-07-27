@@ -56,6 +56,16 @@ Total design completeness: 10/10.
 - fuzz target;
 - deterministic trace.
 
+### M2.0 — Plugin package readiness (pre-adapter)
+- strict versioned manifest and check-result schemas;
+- exact regular-file basename, size, and SHA-256 binding;
+- duplicate-key, unknown-field, path-link, target, range, and expectation rejection;
+- no binary mapping, execution, dynamic loading, discovery, or runtime authorization;
+- capability, provenance, license, and redistribution claims remain `provided_untrusted`;
+- SDK contract audit remains `BLOCKED` until owner-approved artifacts and facts are supplied.
+
+Passing M2.0 does not satisfy the M2 vertical-slice gate and does not prove Han Xin decoding.
+
 ### M2 — Han Xin vertical slice
 - authorized SDK adapter;
 - manifest and capabilities;

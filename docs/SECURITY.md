@@ -40,8 +40,16 @@ Core accepts raw pixel views. File decoding belongs in a sandboxed adapter with 
 - explicit user-approved downstream workflow.
 
 ### Plugin compromise/crash
-- signed manifests and hashes;
-- allowlist;
+- treat package manifests, capability declarations, provenance, license, and redistribution claims
+  as untrusted input until separately audited;
+- bind a bounded regular-file snapshot to exact basename, size, and SHA-256 before review;
+- reject Windows UNC/device namespaces, alternate data streams, reserved device names, and ambiguous
+  drive-relative paths before plugin-package file access;
+- do not execute or dynamically load a binary during package preflight;
+- hashes provide byte correlation, not authenticity, safety, authorization, or license approval;
+- future loading must retain the verified handle or revalidate immediately before loading to avoid
+  time-of-check/time-of-use substitution;
+- signatures and allowlists under a reviewed trust policy;
 - process isolation option;
 - least privilege;
 - time/memory/output limits;
