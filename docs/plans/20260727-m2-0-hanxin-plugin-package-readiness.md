@@ -289,3 +289,34 @@ The supplied directory contains no Git metadata, and the owner-reported local ch
 cryptographically verified or preserved as the formal commit. The verified ZIP digest and exact
 14-file M2.0 delta are the accepted import evidence; the formal repository creates a new commit on a
 dedicated stacked branch. The original ZIP remains unchanged.
+
+### Formal remote delivery evidence
+
+Formal synchronization used the stacked branch `agent/m2-plugin-package-readiness` and Draft PR
+[#2](https://github.com/barning2grace-hash/aibc-product/pull/2), targeting
+`feat/m1-image-foundations`. No commit was pushed to `main`.
+
+The remote implementation history is:
+
+- `bcc6716cd80c16542e7444bf7a82722f731ad683` — the reviewed 14-file M2.0 import plus Windows
+  package-path hardening;
+- `8d532be31812051b935ee96bc2a294b10eae095d` — canonicalize generated CLI fixtures for the
+  GitHub Windows runner's short-path representation.
+
+The same fixture correction was applied to the stacked M1 base at
+`c50a5d0f1a6b99370ff14acd7a3363ca18fa334b`. On those exact source revisions, ordinary push and PR
+CI passed:
+
+- M1 native push run `30260801759` and PR run `30260804654`;
+- M1 policy/MCP push run `30260801730` and PR run `30260804730`;
+- M2 native push run `30260804316` and PR run `30260807177`; and
+- M2 policy/MCP push run `30260804370` and PR run `30260807164`.
+
+Both native run pairs passed Windows MSVC Debug/Release, Linux GCC/Clang Debug/Release, GCC and Clang
+ASan+UBSan, and the Clang fuzz corpus. The first intermediate M1 push run `30260424483` remains
+failed evidence: it showed that canonicalizing the executable/plugin paths was insufficient because
+the generated fixture still used the runner's `RUNNER~1` alias. That run was not rerun or presented
+as success.
+
+PR #1 and PR #2 remain Draft. Independent approval, protected-main integration, the M1.13 manual
+promotion run, tags, releases, and publication remain intentionally unperformed.
