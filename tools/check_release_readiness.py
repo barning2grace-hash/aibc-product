@@ -1824,8 +1824,7 @@ def requested_root(value: str) -> pathlib.Path:
 
 
 def policy_path_within_root(root: pathlib.Path, value: str) -> pathlib.Path:
-    reject_windows_namespace(value, "UNSAFE_POLICY_PATH")
-    path = pathlib.Path(os.path.abspath(value))
+    path = checked_existing_path(value, "UNSAFE_POLICY_PATH", directory=False)
     try:
         relative = path.relative_to(root).as_posix()
     except ValueError:

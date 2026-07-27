@@ -367,6 +367,24 @@ temporary-path binding into each job's first runner step through `GITHUB_ENV`, r
 context in job-level environment blocks. The failed run will not be rerun; the correction requires
 a new commit and fresh ordinary CI validation.
 
+The workflow correction was committed at `ce4cce3dbc0478786a1932f7fa711f6ab022d7a9` and pushed as
+a new head. GitHub accepted the workflow definition: no `promotion-evidence` run was created for
+that push, while the expected `native` and `policy-mcp` push/PR runs were created. Both policy runs
+passed. Native Linux GCC/Clang Debug/Release, GCC/Clang ASan+UBSan, and the Clang fuzz corpus passed;
+only Windows MSVC Debug and Release failed, each in the same two tests. `integration_cli_schema`
+received a nonzero result from its first capabilities command, and `policy_release_readiness`
+reported `UNSAFE_POLICY_PATH` for a controlled temporary policy file.
+
+Source review found two Windows path-representation hazards without weakening any production
+guard. The CLI test passed CMake's lexical target paths to a host that intentionally accepts only
+canonical plugin paths. The readiness checker compared a previously resolved repository root with
+an absolute-but-unresolved policy path before applying its existing file checks. The local
+correction resolves the controlled CLI/plugin/schema test paths with `strict=True`, validates and
+resolves the policy through the existing `checked_existing_path` fail-closed helper before the
+root-relative check, and adds structured assertion context. Local MSVC Debug and Release reruns of
+both failing tests passed. The correction requires a new commit and fresh ordinary CI; failed runs
+are not rerun.
+
 Local identity-migration validation passed:
 
 - the dependency-free promotion collection/schema suite;
@@ -387,7 +405,7 @@ access and public-plan capability are resolved, and the `release` reviewer/self-
 fully configured. Protected `main` now exists at the M0 checkpoint, and Draft PR #1 carries the M1
 changes. The sole reviewer cannot approve either its own PR or a run initiated by the same account
 while self-review prevention is active. The promotion workflow must not be dispatched until the
-service-side workflow correction passes on the exact new head, the PR is independently approved and
-integrated, and a distinct dispatch actor is available. Until all remaining milestones pass, M1.12
-remains a locally verified mechanism rather than accepted remote evidence, and the
+ordinary Windows path correction passes on the exact new head, the PR is independently approved
+and integrated, and a distinct dispatch actor is available. Until all remaining milestones pass,
+M1.12 remains a locally verified mechanism rather than accepted remote evidence, and the
 release-readiness blockers remain unchanged.

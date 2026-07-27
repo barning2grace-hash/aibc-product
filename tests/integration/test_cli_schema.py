@@ -32,37 +32,40 @@ def main() -> int:
     parser.add_argument("--plugin", required=True)
     parser.add_argument("--schema-root", required=True, type=pathlib.Path)
     args = parser.parse_args()
+    cli = str(pathlib.Path(args.cli).resolve(strict=True))
+    plugin = str(pathlib.Path(args.plugin).resolve(strict=True))
+    schema_root = args.schema_root.resolve(strict=True)
 
     capabilities_schema = json.loads(
-        (args.schema_root / "capabilities.v1.1.schema.json").read_text(encoding="utf-8")
+        (schema_root / "capabilities.v1.1.schema.json").read_text(encoding="utf-8")
     )
     decode_schema = json.loads(
-        (args.schema_root / "decode-result.v1.1.schema.json").read_text(encoding="utf-8")
+        (schema_root / "decode-result.v1.1.schema.json").read_text(encoding="utf-8")
     )
     self_test_schema = json.loads(
-        (args.schema_root / "self-test.v1.schema.json").read_text(encoding="utf-8")
+        (schema_root / "self-test.v1.schema.json").read_text(encoding="utf-8")
     )
     capabilities_validator = jsonschema.Draft202012Validator(capabilities_schema)
     decode_validator = jsonschema.Draft202012Validator(decode_schema)
     self_test_validator = jsonschema.Draft202012Validator(self_test_schema)
 
-    capabilities, code = invoke([args.cli, "capabilities", "--json", "--plugin", args.plugin])
-    assert code == 0
+    capabilities, code = invoke([cli, "capabilities", "--json", "--plugin", plugin])
+    assert code == 0, capabilities
     capabilities_validator.validate(capabilities)
     assert len(capabilities["plugins"]) == 1
     assert capabilities["feature_flags"]["roi"] is True
     assert capabilities["feature_flags"]["orientation"] is True
     assert capabilities["feature_flags"]["basic_trace"] is True
 
-    self_test, code = invoke([args.cli, "self-test", "--json", "--plugin", args.plugin])
-    assert code == 0
+    self_test, code = invoke([cli, "self-test", "--json", "--plugin", plugin])
+    assert code == 0, self_test
     self_test_validator.validate(self_test)
 
     with tempfile.TemporaryDirectory() as temporary:
         path = pathlib.Path(temporary) / "sample.aibcgray8"
         fixture(path)
         decoded, code = invoke(
-            [args.cli, "decode", "--input", str(path), "--json", "--plugin", args.plugin]
+            [cli, "decode", "--input", str(path), "--json", "--plugin", plugin]
         )
         assert code == 0
         decode_validator.validate(decoded)
@@ -71,7 +74,7 @@ def main() -> int:
 
         traced, traced_code = invoke(
             [
-                args.cli,
+                cli,
                 "decode",
                 "--input",
                 str(path),
@@ -83,7 +86,7 @@ def main() -> int:
                 "basic",
                 "--json",
                 "--plugin",
-                args.plugin,
+                plugin,
             ]
         )
         assert traced_code == 0
@@ -94,7 +97,7 @@ def main() -> int:
 
         out_of_bounds, out_of_bounds_code = invoke(
             [
-                args.cli,
+                cli,
                 "decode",
                 "--input",
                 str(path),
@@ -109,17 +112,17 @@ def main() -> int:
         assert out_of_bounds["trace"] == []
 
         missing, code_missing = invoke(
-            [args.cli, "decode", "--input", str(path) + ".missing", "--json"]
+            [cli, "decode", "--input", str(path) + ".missing", "--json"]
         )
         malformed_path = pathlib.Path(temporary) / "malformed.aibcgray8"
         malformed_path.write_bytes(b"not-a-fixture")
         malformed, code_malformed = invoke(
-            [args.cli, "decode", "--input", str(malformed_path), "--json"]
+            [cli, "decode", "--input", str(malformed_path), "--json"]
         )
         unavailable_plugin = pathlib.Path(temporary) / "missing-plugin.dll"
         plugin_failure, code_plugin = invoke(
             [
-                args.cli,
+                cli,
                 "decode",
                 "--input",
                 str(path),
@@ -129,23 +132,23 @@ def main() -> int:
             ]
         )
         capabilities_failure, code_capabilities_failure = invoke(
-            [args.cli, "capabilities", "--json", "--plugin", str(unavailable_plugin)]
+            [cli, "capabilities", "--json", "--plugin", str(unavailable_plugin)]
         )
         self_test_failure, code_self_test_failure = invoke(
-            [args.cli, "self-test", "--json", "--plugin", str(unavailable_plugin)]
+            [cli, "self-test", "--json", "--plugin", str(unavailable_plugin)]
         )
 
         invalid_decode_commands = [
-            [args.cli, "decode", "--json"],
-            [args.cli, "decode", "--input", str(path), "--roi", "0,0,1", "--json"],
-            [args.cli, "decode", "--input", str(path), "--roi", "0,0,0,1", "--json"],
-            [args.cli, "decode", "--input", str(path), "--roi", "-1,0,1,1", "--json"],
-            [args.cli, "decode", "--input", str(path), "--roi", "0,0,4294967296,1", "--json"],
-            [args.cli, "decode", "--input", str(path), "--orientation", "45", "--json"],
-            [args.cli, "decode", "--input", str(path), "--orientation", "+90", "--json"],
-            [args.cli, "decode", "--input", str(path), "--trace", "full", "--json"],
+            [cli, "decode", "--json"],
+            [cli, "decode", "--input", str(path), "--roi", "0,0,1", "--json"],
+            [cli, "decode", "--input", str(path), "--roi", "0,0,0,1", "--json"],
+            [cli, "decode", "--input", str(path), "--roi", "-1,0,1,1", "--json"],
+            [cli, "decode", "--input", str(path), "--roi", "0,0,4294967296,1", "--json"],
+            [cli, "decode", "--input", str(path), "--orientation", "45", "--json"],
+            [cli, "decode", "--input", str(path), "--orientation", "+90", "--json"],
+            [cli, "decode", "--input", str(path), "--trace", "full", "--json"],
             [
-                args.cli,
+                cli,
                 "decode",
                 "--input",
                 str(path),
@@ -155,7 +158,7 @@ def main() -> int:
                 "basic",
                 "--json",
             ],
-            [args.cli, "decode", "--input", str(path), "--roi", "--json"],
+            [cli, "decode", "--input", str(path), "--roi", "--json"],
         ]
         for command in invalid_decode_commands:
             value, invalid_code = invoke(command)
@@ -174,7 +177,7 @@ def main() -> int:
     assert code_capabilities_failure == 4
     assert capabilities_failure["status"] == "plugin_unavailable"
     invalid_capabilities, invalid_capabilities_code = invoke(
-        [args.cli, "capabilities", "--roi", "0,0,1,1", "--json"]
+        [cli, "capabilities", "--roi", "0,0,1,1", "--json"]
     )
     capabilities_validator.validate(invalid_capabilities)
     assert invalid_capabilities_code == 2
@@ -184,7 +187,7 @@ def main() -> int:
     assert code_self_test_failure == 4
     assert self_test_failure["status"] == "plugin_unavailable"
     invalid_self_test, invalid_self_test_code = invoke(
-        [args.cli, "self-test", "--trace", "basic", "--json"]
+        [cli, "self-test", "--trace", "basic", "--json"]
     )
     self_test_validator.validate(invalid_self_test)
     assert invalid_self_test_code == 2
