@@ -276,6 +276,8 @@ Future remote validation:
 - [x] Obtain explicit authorization for environment governance, remote initialization, protected
   `main`, and draft-PR delivery.
 - [x] Audit protected `main` and `release` environment governance.
+- [x] Bind the eleven stable ordinary CI contexts to protected `main` with strict up-to-date
+  enforcement while preserving the independent review gate.
 - [ ] Obtain a distinct dispatch actor and explicit authorization for the manual promotion run.
 - [ ] Deliver the reviewed M1.12 content through the repository's approved integration path.
 - [ ] Run one fresh protected-main `promotion-evidence` workflow and obtain approval.
@@ -404,8 +406,39 @@ Remote governance and attestation acceptance remain `NOT_EVALUATED`. Repository 
 access and public-plan capability are resolved, and the `release` reviewer/self-review settings are
 fully configured. Protected `main` now exists at the M0 checkpoint, and Draft PR #1 carries the M1
 changes. The sole reviewer cannot approve either its own PR or a run initiated by the same account
-while self-review prevention is active. The promotion workflow must not be dispatched until the
-ordinary Windows path correction passes on the exact new head, the PR is independently approved
-and integrated, and a distinct dispatch actor is available. Until all remaining milestones pass,
-M1.12 remains a locally verified mechanism rather than accepted remote evidence, and the
+while self-review prevention is active. The ordinary Windows path correction now passes on the
+exact M1 head, but the promotion workflow must not be dispatched until the PR is independently
+approved and integrated and a distinct dispatch actor is available. Until all remaining milestones
+pass, M1.12 remains a locally verified mechanism rather than accepted remote evidence, and the
 release-readiness blockers remain unchanged.
+
+On 2026-07-29, the owner explicitly deferred human review and authorized continued work that does
+not bypass the frozen governance boundary. A fresh audit confirmed:
+
+- Draft PR #1 remains open, mergeable, blocked by review, and points from
+  `feat/m1-image-foundations` at
+  `c50a5d0f1a6b99370ff14acd7a3363ca18fa334b` to protected `main`;
+- Draft PR #2 remains open and mergeable and points from
+  `agent/m2-plugin-package-readiness` at
+  `00bcdab0fbee0204ff674664e7faeba9582a534c` to `feat/m1-image-foundations`;
+- the exact M1 and M2 heads each have successful GitHub Actions check runs for
+  `Linux GCC Debug`, `Linux GCC Release`, `Linux Clang Debug`, `Linux Clang Release`,
+  `Windows MSVC Debug`, `Windows MSVC Release`, `GCC ASan+UBSan`, `Clang ASan+UBSan`,
+  `Clang fuzz smoke corpus`, `policy`, and `mcp`; and
+- protected `main` still enforced administrators, one approval, last-push approval, stale-review
+  dismissal, conversation resolution, linear history, and force-push/deletion denial, but did not
+  yet require the successful ordinary CI contexts.
+
+The stable context set was then added to classic `main` protection with `strict=true`. The first
+status-check-only `PATCH` returned HTTP 404 because status-check protection was not yet enabled.
+Two complete-protection attempts returned HTTP 422 before mutation: one supplied both mutually
+exclusive context representations, and one supplied organization-only dismissal restrictions to a
+user-owned repository. The accepted complete-protection update used the eleven exact context names
+and omitted those unsupported fields. An independent `GET` readback confirmed the exact eleven
+contexts, strict up-to-date enforcement, and preservation of every pre-existing approval and branch
+protection field listed above.
+
+No PR was marked ready, approved, or merged. No workflow was manually dispatched, no environment
+approval was submitted, and no tag, release, package, deployment, attestation, or publication was
+created. Human-review deferral therefore leaves remote attestation acceptance `NOT_EVALUATED`; it
+does not convert missing independent approval or protected-main evidence into a pass.
