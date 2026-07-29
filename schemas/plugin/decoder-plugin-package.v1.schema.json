@@ -1,0 +1,392 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aibc.invalid/schemas/plugin/decoder-plugin-package.v1.schema.json",
+  "title": "AIBC decoder plugin package manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "plugin",
+    "binary",
+    "runtime",
+    "capabilities",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "aibc-decoder-plugin-package"
+    },
+    "plugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "build_fingerprint",
+        "abi_version",
+        "entry_symbol"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "build_fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "abi_version": {
+          "const": 65536
+        },
+        "entry_symbol": {
+          "const": "aibc_plugin_query"
+        }
+      }
+    },
+    "binary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "filename",
+        "size_bytes",
+        "sha256",
+        "os",
+        "architecture",
+        "format"
+      ],
+      "properties": {
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1073741824
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "os": {
+          "enum": [
+            "windows",
+            "linux",
+            "android"
+          ]
+        },
+        "architecture": {
+          "enum": [
+            "x86_64",
+            "arm64"
+          ]
+        },
+        "format": {
+          "enum": [
+            "pe",
+            "elf"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "os": {
+                "const": "windows"
+              }
+            },
+            "required": [
+              "os"
+            ]
+          },
+          "then": {
+            "properties": {
+              "format": {
+                "const": "pe"
+              },
+              "filename": {
+                "pattern": "\\.dll$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "os": {
+                "enum": [
+                  "linux",
+                  "android"
+                ]
+              }
+            },
+            "required": [
+              "os"
+            ]
+          },
+          "then": {
+            "properties": {
+              "format": {
+                "const": "elf"
+              },
+              "filename": {
+                "pattern": "\\.so$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "thread_model",
+        "isolation",
+        "max_width",
+        "max_height",
+        "max_payload_bytes",
+        "max_symbols",
+        "timeout_ms"
+      ],
+      "properties": {
+        "thread_model": {
+          "enum": [
+            "reentrant",
+            "instance_serial",
+            "global_serial",
+            "process_isolated"
+          ]
+        },
+        "isolation": {
+          "enum": [
+            "in_process_allowed",
+            "process_recommended",
+            "process_required"
+          ]
+        },
+        "max_width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "max_height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "max_payload_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "max_symbols": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "thread_model": {
+                "const": "process_isolated"
+              }
+            },
+            "required": [
+              "thread_model"
+            ]
+          },
+          "then": {
+            "properties": {
+              "isolation": {
+                "const": "process_required"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "isolation": {
+                "const": "process_required"
+              }
+            },
+            "required": [
+              "isolation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "thread_model": {
+                "const": "process_isolated"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pixel_formats",
+        "symbologies",
+        "orientation_metadata",
+        "raw_bytes_authoritative",
+        "text_output",
+        "geometry_fidelity",
+        "validation_metadata"
+      ],
+      "properties": {
+        "pixel_formats": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "gray8"
+            ]
+          }
+        },
+        "symbologies": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "orientation_metadata": {
+          "type": "boolean"
+        },
+        "raw_bytes_authoritative": {
+          "const": true
+        },
+        "text_output": {
+          "enum": [
+            "none",
+            "optional_labeled"
+          ]
+        },
+        "geometry_fidelity": {
+          "enum": [
+            "unavailable",
+            "coarse_region",
+            "corners",
+            "polygon"
+          ]
+        },
+        "validation_metadata": {
+          "enum": [
+            "unavailable",
+            "status_only",
+            "checksum",
+            "ecc"
+          ]
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_type",
+        "sdk_id",
+        "sdk_version",
+        "sdk_build_fingerprint",
+        "license_id",
+        "redistribution_status",
+        "evidence_reference",
+        "sbom_component"
+      ],
+      "properties": {
+        "source_type": {
+          "enum": [
+            "first_party",
+            "authorized_vendor_sdk"
+          ]
+        },
+        "sdk_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "sdk_version": {
+          "$ref": "#/$defs/version_string"
+        },
+        "sdk_build_fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "license_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._+:/()@-]{0,127}$"
+        },
+        "redistribution_status": {
+          "enum": [
+            "prohibited",
+            "internal_only",
+            "approved"
+          ]
+        },
+        "evidence_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+:/@#-]{0,511}$"
+        },
+        "sbom_component": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+:/@-]{0,127}$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+    },
+    "semver": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 128,
+      "pattern": "^(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "version_string": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+:/@-]{0,127}$"
+    },
+    "fingerprint": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+:/@-]{0,255}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

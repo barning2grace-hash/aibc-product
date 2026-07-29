@@ -331,6 +331,21 @@ add_test(NAME negative_worker_protocol
 )
 set_tests_properties(negative_worker_protocol PROPERTIES LABELS "negative;integration")
 
+add_test(NAME unit_plugin_package_checker
+    COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tools/test_check_plugin_package.py"
+            --tool "${CMAKE_SOURCE_DIR}/tools/check_plugin_package.py"
+            --manifest-schema
+            "${CMAKE_SOURCE_DIR}/schemas/plugin/decoder-plugin-package.v1.schema.json"
+            --result-schema
+            "${CMAKE_SOURCE_DIR}/schemas/plugin/decoder-plugin-package-check-result.v1.schema.json"
+            --built-plugin "$<TARGET_FILE:aibc_mock_decoder>"
+)
+set_tests_properties(unit_plugin_package_checker PROPERTIES
+    LABELS "unit;negative;policy;plugin"
+    TIMEOUT 120
+)
+
 add_test(NAME unit_install_manifest
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_create_install_manifest.py"
             --tool "${CMAKE_SOURCE_DIR}/tools/create_install_manifest.py"

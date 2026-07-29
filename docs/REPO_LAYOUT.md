@@ -38,7 +38,9 @@ aibc-product/
 │   └── aibc-mcp/
 ├── schemas/
 │   ├── native/
-│   └── mcp/
+│   ├── mcp/
+│   ├── plugin/
+│   └── release/
 ├── tests/
 │   ├── unit/
 │   ├── integration/
@@ -50,6 +52,7 @@ aibc-product/
 ├── tools/
 ├── docs/
 │   ├── adr/
+│   ├── hanxin/
 │   ├── plans/
 │   └── requirements/
 └── .github/workflows/
@@ -74,3 +77,10 @@ M1.12 adds `schemas/release/github-promotion-collection.v1.schema.json`, the dep
 profile manifests, readiness results, collection records, attestation bundles, and verification
 results remain external workflow artifacts and must not be checked into `packaging/` or `schemas/`.
 CI-only action/tool pins and licenses are recorded in `docs/CI_DEPENDENCIES.md`.
+
+M2.0 adds `schemas/plugin/` for the decoder-plugin package manifest and integrity-check result,
+`tools/check_plugin_package.py` for dependency-free preflight, and `docs/hanxin/` for the blocked
+SDK contract audit. These are source contracts and review tooling only. Generated manifests, check
+results, vendor SDK artifacts, native binaries, corpus data, license evidence, and SBOM outputs must
+remain outside the source tree unless a separately reviewed plan explicitly admits a public,
+redistributable artifact. The runtime still loads only an explicitly supplied plugin path.

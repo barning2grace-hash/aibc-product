@@ -99,24 +99,28 @@ Each plugin declares exactly one:
 
 The host enforces the declared model.
 
-## 5. Capability manifest
+## 5. Plugin package manifest and integrity preflight
 
-A sidecar manifest records:
-- plugin ID and version;
-- ABI range;
-- OS/architecture;
-- supported symbologies;
-- pixel formats;
-- maximum dimensions;
-- geometry fidelity;
-- metadata fidelity;
-- thread model;
-- isolation recommendation;
-- license and redistribution status;
-- binary and manifest hashes;
-- signature information.
+M2.0 defines the strict sidecar manifest in
+`schemas/plugin/decoder-plugin-package.v1.schema.json`. One manifest records exactly one binary:
 
-The host never trusts manifest claims without runtime validation.
+- plugin ID, semantic plugin version, build fingerprint, fixed plugin ABI, and entry symbol;
+- exact binary basename, byte size, SHA-256, operating system, architecture, and claimed format;
+- supported symbologies and pixel formats;
+- maximum dimensions, payload bytes, symbol count, and timeout;
+- geometry, text, orientation, and validation-metadata fidelity claims;
+- thread model and isolation requirement; and
+- bounded SDK provenance, license, redistribution, evidence, and SBOM claims.
+
+`tools/check_plugin_package.py` rejects malformed or ambiguous manifests, linked/non-regular files,
+unstable reads, and any basename, size, digest, target, or caller-expectation mismatch. It never
+loads or executes the binary. A successful result is `integrity_verified` and always labels
+manifest claims `provided_untrusted`. It is not a signature, license grant, export audit, runtime
+capability proof, loading authorization, or release approval.
+
+The runtime remains explicit-path only and does not consume this manifest in M2.0. A future loader
+change must retain the verified file handle through loading or revalidate immediately before loading
+to avoid time-of-check/time-of-use substitution. See `docs/PLUGIN_PACKAGE_CONTRACT.md`.
 
 ## 6. Han Xin adapter acceptance checklist
 
