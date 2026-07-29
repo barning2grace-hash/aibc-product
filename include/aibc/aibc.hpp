@@ -3,11 +3,68 @@
 
 #include "aibc.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <utility>
 
 namespace aibc {
 
 using Status = aibc_v1_status;
+
+class Region {
+  public:
+    Region() noexcept { value_.struct_size = sizeof(value_); }
+    Region(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) noexcept
+        : Region() {
+        value_.x = x;
+        value_.y = y;
+        value_.width = width;
+        value_.height = height;
+    }
+    const aibc_v1_region* native_handle() const noexcept { return &value_; }
+
+  private:
+    aibc_v1_region value_{};
+};
+
+class ScanOptions {
+  public:
+    ScanOptions() noexcept { value_.struct_size = sizeof(value_); }
+    ScanOptions& max_results(std::uint32_t value) noexcept {
+        value_.max_results = value;
+        return *this;
+    }
+    ScanOptions& region(const Region& value) noexcept {
+        value_.region = *value.native_handle();
+        return *this;
+    }
+    ScanOptions& clear_region() noexcept {
+        value_.region = {};
+        return *this;
+    }
+    ScanOptions& trace_level(aibc_v1_trace_level value) noexcept {
+        value_.trace_level = value;
+        return *this;
+    }
+    const aibc_v1_scan_options* native_handle() const noexcept { return &value_; }
+
+  private:
+    aibc_v1_scan_options value_{};
+};
+
+class TraceEvent {
+  public:
+    TraceEvent() noexcept { value_.struct_size = sizeof(value_); }
+    aibc_v1_trace_stage stage() const noexcept { return value_.stage; }
+    Status status() const noexcept { return value_.status; }
+    std::uint32_t flags() const noexcept { return value_.flags; }
+    std::uint64_t duration_ns() const noexcept { return value_.duration_ns; }
+    aibc_v1_trace_event_view* native_handle() noexcept { return &value_; }
+    const aibc_v1_trace_event_view* native_handle() const noexcept { return &value_; }
+
+  private:
+    aibc_v1_trace_event_view value_{};
+};
 
 class ResultSet {
   public:
@@ -37,6 +94,12 @@ class ResultSet {
         return value;
     }
     aibc_v1_result_set* native_handle() const noexcept { return handle_; }
+    Status trace_count(std::size_t& out_count) const noexcept {
+        return aibc_v1_result_set_get_trace_count(handle_, &out_count);
+    }
+    Status trace_event(std::size_t index, TraceEvent& out_event) const noexcept {
+        return aibc_v1_result_set_get_trace_event(handle_, index, out_event.native_handle());
+    }
 
   private:
     friend class Scanner;
@@ -159,6 +222,10 @@ class Scanner {
             out.reset(value);
         }
         return status;
+    }
+    Status decode(const aibc_v1_image_view& image, ResultSet& out, const ScanOptions& options,
+                  const CancelToken* cancel = nullptr) noexcept {
+        return decode(image, out, options.native_handle(), cancel);
     }
     void reset(aibc_v1_scanner* value = nullptr) noexcept {
         if (handle_ == value) {

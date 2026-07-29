@@ -32,6 +32,7 @@ class Plugin final {
     std::uint32_t max_width() const noexcept { return max_width_; }
     std::uint32_t max_height() const noexcept { return max_height_; }
     std::uint32_t max_payload_bytes() const noexcept { return max_payload_bytes_; }
+    std::uint32_t flags() const noexcept { return flags_; }
     bool supports(const aibc_v1_image_view& image) const noexcept;
 
     aibc_v1_status decode(const aibc_v1_image_view* image, const aibc_v1_scan_options* options,
@@ -54,6 +55,7 @@ class Plugin final {
     std::uint32_t max_width_ = 0;
     std::uint32_t max_height_ = 0;
     std::uint32_t max_payload_bytes_ = 0;
+    std::uint32_t flags_ = 0;
     std::mutex instance_mutex_;
     std::shared_ptr<std::mutex> global_mutex_;
 };

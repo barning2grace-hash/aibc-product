@@ -26,12 +26,16 @@ aibc_v1_status AIBC_CALL capability(aibc_v1_plugin_capability* output) {
     output->plugin_id = {kId, sizeof(kId) - 1};
     output->plugin_version = {kVersion, sizeof(kVersion) - 1};
     output->build_fingerprint = {kFingerprint, sizeof(kFingerprint) - 1};
-    output->thread_model =
-        AIBC_TEST_BAD_KIND == 3 ? AIBC_THREAD_MODEL_PROCESS_ISOLATED : AIBC_THREAD_MODEL_REENTRANT;
+    output->thread_model = AIBC_TEST_BAD_KIND == 3   ? AIBC_THREAD_MODEL_PROCESS_ISOLATED
+                           : AIBC_TEST_BAD_KIND == 5 ? static_cast<aibc_v1_thread_model>(99)
+                                                     : AIBC_THREAD_MODEL_REENTRANT;
     output->pixel_formats = kFormats;
     output->pixel_format_count = 1;
     output->max_width = 1;
     output->max_height = 1;
+    if constexpr (AIBC_TEST_BAD_KIND == 4) {
+        output->flags = UINT32_C(2);
+    }
     return AIBC_STATUS_OK;
 }
 

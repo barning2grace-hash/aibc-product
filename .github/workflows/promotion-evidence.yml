@@ -1,0 +1,346 @@
+name: promotion-evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promotion-evidence-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    if: >-
+      github.repository == 'barning2grace-hash/aibc-product' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
+      producer-run-id: ${{ steps.producer-context.outputs.run-id }}
+      producer-run-attempt: ${{ steps.producer-context.outputs.run-attempt }}
+      producer-revision: ${{ steps.producer-context.outputs.revision }}
+    env:
+      CC: gcc
+      CXX: g++
+    steps:
+      - name: Bind runner temp paths
+        run: |
+          echo "AIBC_STAGE_ROOT=$RUNNER_TEMP/aibc-stage-linux" >> "$GITHUB_ENV"
+          echo "AIBC_MANIFEST=$RUNNER_TEMP/linux-x86_64.install-manifest.json" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Bind producer attempt
+        id: producer-context
+        run: |
+          echo "run-id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "run-attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "revision=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Install test-only Python dependency
+        run: python3 -m pip install --disable-pip-version-check -r tools/requirements-test.txt
+      - name: Configure
+        run: >-
+          cmake -S . -B build/promotion -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+          -DAIBC_WARNINGS_AS_ERRORS=ON
+      - name: Build and test
+        run: |
+          cmake --build build/promotion --parallel
+          ctest --test-dir build/promotion --output-on-failure --no-tests=error --timeout 60
+      - name: Stage and manifest
+        run: |
+          cmake --install build/promotion --prefix "$AIBC_STAGE_ROOT"
+          python3 -B tools/create_install_manifest.py \
+            --root "$AIBC_STAGE_ROOT" \
+            --output "$AIBC_MANIFEST" \
+            --product-version 0.1.0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: upload
+        with:
+          path: ${{ runner.temp }}/linux-x86_64.install-manifest.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-mingw:
+    if: >-
+      github.repository == 'barning2grace-hash/aibc-product' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: windows-2022
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
+      producer-run-id: ${{ steps.producer-context.outputs.run-id }}
+      producer-run-attempt: ${{ steps.producer-context.outputs.run-attempt }}
+      producer-revision: ${{ steps.producer-context.outputs.revision }}
+    steps:
+      - name: Bind runner temp paths
+        shell: pwsh
+        run: |
+          "AIBC_STAGE_ROOT=$env:RUNNER_TEMP/aibc-stage-windows-mingw" >> $env:GITHUB_ENV
+          "AIBC_MANIFEST=$env:RUNNER_TEMP/windows-mingw-x86_64.install-manifest.json" >> $env:GITHUB_ENV
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Bind producer attempt
+        id: producer-context
+        run: |
+          "run-id=$env:GITHUB_RUN_ID" >> $env:GITHUB_OUTPUT
+          "run-attempt=$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
+          "revision=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
+      - name: Bind fixed MinGW toolchain
+        shell: pwsh
+        run: |
+          $mingw = 'C:\ProgramData\Chocolatey\lib\mingw\tools\install\mingw64\bin'
+          $gcc = Join-Path $mingw 'gcc.exe'
+          $gxx = Join-Path $mingw 'g++.exe'
+          if (-not (Test-Path -LiteralPath $gcc -PathType Leaf)) { throw 'fixed MinGW gcc missing' }
+          if (-not (Test-Path -LiteralPath $gxx -PathType Leaf)) { throw 'fixed MinGW g++ missing' }
+          if ((& $gcc -dumpfullversion).Trim() -ne '12.2.0') { throw 'MinGW gcc version drift' }
+          if ((& $gxx -dumpfullversion).Trim() -ne '12.2.0') { throw 'MinGW g++ version drift' }
+          "AIBC_CC=$gcc" >> $env:GITHUB_ENV
+          "AIBC_CXX=$gxx" >> $env:GITHUB_ENV
+      - name: Install test-only Python dependency
+        run: py -3 -m pip install --disable-pip-version-check -r tools/requirements-test.txt
+      - name: Configure
+        run: >-
+          cmake -S . -B build/promotion -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER="$env:AIBC_CC"
+          -DCMAKE_CXX_COMPILER="$env:AIBC_CXX"
+          -DBUILD_TESTING=ON
+          -DAIBC_WARNINGS_AS_ERRORS=ON
+      - name: Build and test
+        run: |
+          cmake --build build/promotion --parallel
+          ctest --test-dir build/promotion --output-on-failure --no-tests=error --timeout 60
+      - name: Stage and manifest
+        run: |
+          cmake --install build/promotion --prefix "$env:AIBC_STAGE_ROOT"
+          py -3 -B tools/create_install_manifest.py `
+            --root "$env:AIBC_STAGE_ROOT" `
+            --output "$env:AIBC_MANIFEST" `
+            --product-version 0.1.0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: upload
+        with:
+          path: ${{ runner.temp }}/windows-mingw-x86_64.install-manifest.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-msvc:
+    if: >-
+      github.repository == 'barning2grace-hash/aibc-product' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: windows-2022
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
+      producer-run-id: ${{ steps.producer-context.outputs.run-id }}
+      producer-run-attempt: ${{ steps.producer-context.outputs.run-attempt }}
+      producer-revision: ${{ steps.producer-context.outputs.revision }}
+    steps:
+      - name: Bind runner temp paths
+        shell: pwsh
+        run: |
+          "AIBC_STAGE_ROOT=$env:RUNNER_TEMP/aibc-stage-windows-msvc" >> $env:GITHUB_ENV
+          "AIBC_MANIFEST=$env:RUNNER_TEMP/windows-msvc-x86_64.install-manifest.json" >> $env:GITHUB_ENV
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Bind producer attempt
+        id: producer-context
+        run: |
+          "run-id=$env:GITHUB_RUN_ID" >> $env:GITHUB_OUTPUT
+          "run-attempt=$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
+          "revision=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
+      - name: Install test-only Python dependency
+        run: py -3 -m pip install --disable-pip-version-check -r tools/requirements-test.txt
+      - name: Configure
+        run: >-
+          cmake -S . -B build/promotion -A x64
+          -DBUILD_TESTING=ON
+          -DAIBC_WARNINGS_AS_ERRORS=ON
+      - name: Build and test
+        run: |
+          cmake --build build/promotion --config Release --parallel
+          ctest --test-dir build/promotion -C Release --output-on-failure --no-tests=error --timeout 60
+      - name: Stage and manifest
+        run: |
+          cmake --install build/promotion --config Release --prefix "$env:AIBC_STAGE_ROOT"
+          py -3 -B tools/create_install_manifest.py `
+            --root "$env:AIBC_STAGE_ROOT" `
+            --output "$env:AIBC_MANIFEST" `
+            --product-version 0.1.0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: upload
+        with:
+          path: ${{ runner.temp }}/windows-msvc-x86_64.install-manifest.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: [linux, windows-mingw, windows-msvc]
+    if: >-
+      github.repository == 'barning2grace-hash/aibc-product' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.workflow_ref ==
+      'barning2grace-hash/aibc-product/.github/workflows/promotion-evidence.yml@refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: release
+      deployment: false
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Bind runner temp paths
+        run: |
+          echo "AIBC_EVIDENCE_ROOT=$RUNNER_TEMP/aibc-evidence" >> "$GITHUB_ENV"
+          echo "AIBC_SOURCE_MANIFEST=$RUNNER_TEMP/aibc-source-revision.json" >> "$GITHUB_ENV"
+          echo "AIBC_READINESS_RESULT=$RUNNER_TEMP/aibc-readiness.json" >> "$GITHUB_ENV"
+          echo "AIBC_COLLECTION=$RUNNER_TEMP/aibc-promotion-collection.json" >> "$GITHUB_ENV"
+          echo "AIBC_VERIFICATION=$RUNNER_TEMP/aibc-attestation-verification.json" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.linux.outputs.artifact-id }}
+          path: ${{ runner.temp }}/aibc-evidence/linux-x86_64
+          skip-decompress: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.windows-mingw.outputs.artifact-id }}
+          path: ${{ runner.temp }}/aibc-evidence/windows-mingw-x86_64
+          skip-decompress: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.windows-msvc.outputs.artifact-id }}
+          path: ${{ runner.temp }}/aibc-evidence/windows-msvc-x86_64
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Bind source and inspect exact manifest set
+        run: |
+          python3 -B tools/create_source_revision_manifest.py \
+            --root . \
+            --output "$AIBC_SOURCE_MANIFEST" \
+            --product-version 0.1.0
+          set +e
+          python3 -B tools/check_release_readiness.py \
+            --root . \
+            --policy packaging/release-policy.v1.json \
+            --source-manifest "$AIBC_SOURCE_MANIFEST" \
+            --profile-manifest \
+              "linux-x86_64=$AIBC_EVIDENCE_ROOT/linux-x86_64/linux-x86_64.install-manifest.json" \
+            --profile-manifest \
+              "windows-mingw-x86_64=$AIBC_EVIDENCE_ROOT/windows-mingw-x86_64/windows-mingw-x86_64.install-manifest.json" \
+            --profile-manifest \
+              "windows-msvc-x86_64=$AIBC_EVIDENCE_ROOT/windows-msvc-x86_64/windows-msvc-x86_64.install-manifest.json" \
+            > "$AIBC_READINESS_RESULT"
+          readiness_status=$?
+          set -e
+          test "$readiness_status" -eq 2
+      - name: Create current-attempt collection
+        run: |
+          python3 -B tools/create_github_promotion_collection.py \
+            --repository "$GITHUB_REPOSITORY" \
+            --workflow-ref "$GITHUB_WORKFLOW_REF" \
+            --git-ref "$GITHUB_REF" \
+            --revision "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --source-manifest "$AIBC_SOURCE_MANIFEST" \
+            --readiness-result "$AIBC_READINESS_RESULT" \
+            --profile-manifest \
+              "linux-x86_64=$AIBC_EVIDENCE_ROOT/linux-x86_64/linux-x86_64.install-manifest.json" \
+            --profile-manifest \
+              "windows-mingw-x86_64=$AIBC_EVIDENCE_ROOT/windows-mingw-x86_64/windows-mingw-x86_64.install-manifest.json" \
+            --profile-manifest \
+              "windows-msvc-x86_64=$AIBC_EVIDENCE_ROOT/windows-msvc-x86_64/windows-msvc-x86_64.install-manifest.json" \
+            --profile-artifact \
+              "linux-x86_64=${{ needs.linux.outputs.artifact-id }}:${{ needs.linux.outputs.artifact-digest }}" \
+            --profile-artifact \
+              "windows-mingw-x86_64=${{ needs.windows-mingw.outputs.artifact-id }}:${{ needs.windows-mingw.outputs.artifact-digest }}" \
+            --profile-artifact \
+              "windows-msvc-x86_64=${{ needs.windows-msvc.outputs.artifact-id }}:${{ needs.windows-msvc.outputs.artifact-digest }}" \
+            --profile-producer \
+              "linux-x86_64=${{ needs.linux.outputs.producer-run-id }}:${{ needs.linux.outputs.producer-run-attempt }}:${{ needs.linux.outputs.producer-revision }}" \
+            --profile-producer \
+              "windows-mingw-x86_64=${{ needs.windows-mingw.outputs.producer-run-id }}:${{ needs.windows-mingw.outputs.producer-run-attempt }}:${{ needs.windows-mingw.outputs.producer-revision }}" \
+            --profile-producer \
+              "windows-msvc-x86_64=${{ needs.windows-msvc.outputs.producer-run-id }}:${{ needs.windows-msvc.outputs.producer-run-attempt }}:${{ needs.windows-msvc.outputs.producer-revision }}" \
+            --output "$AIBC_COLLECTION"
+      - uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        id: attest
+        with:
+          subject-path: ${{ runner.temp }}/aibc-promotion-collection.json
+          show-summary: false
+      - name: Install pinned GitHub CLI verifier
+        run: |
+          archive="$RUNNER_TEMP/gh_2.94.0_linux_amd64.tar.gz"
+          curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error \
+            https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.tar.gz \
+            --output "$archive"
+          echo "a757f1ba6db18f4de8cbadb244843a5f89bc75b5e7c6fc127d2bd77fbd12ed62  $archive" \
+            | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          gh_bin="$RUNNER_TEMP/gh_2.94.0_linux_amd64/bin/gh"
+          test "$("$gh_bin" version | head -n 1)" = "gh version 2.94.0 (2026-06-10)"
+          echo "AIBC_GH_BIN=$gh_bin" >> "$GITHUB_ENV"
+      - name: Verify current attested collection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$AIBC_GH_BIN" attestation verify "$AIBC_COLLECTION" \
+            --repo barning2grace-hash/aibc-product \
+            --signer-workflow barning2grace-hash/aibc-product/.github/workflows/promotion-evidence.yml \
+            --signer-digest "$GITHUB_SHA" \
+            --source-digest "$GITHUB_SHA" \
+            --source-ref refs/heads/main \
+            --predicate-type https://slsa.dev/provenance/v1 \
+            --cert-oidc-issuer https://token.actions.githubusercontent.com \
+            --deny-self-hosted-runners \
+            --bundle "${{ steps.attest.outputs.bundle-path }}" \
+            --format json > "$AIBC_VERIFICATION"
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+
+          with open(os.environ["AIBC_COLLECTION"], "rb") as source:
+              expected = hashlib.sha256(source.read()).hexdigest()
+          with open(os.environ["AIBC_VERIFICATION"], encoding="utf-8") as source:
+              results = json.load(source)
+          if not isinstance(results, list) or not results:
+              raise SystemExit("no verified attestation")
+          subjects = []
+          for result in results:
+              subjects.extend(result["verificationResult"]["statement"]["subject"])
+          if not any(subject.get("digest", {}).get("sha256") == expected for subject in subjects):
+              raise SystemExit("verified subject digest mismatch")
+          PY

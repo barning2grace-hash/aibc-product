@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aibc.invalid/schemas/release/source-revision-manifest.v1.schema.json",
+  "title": "AIBC source revision manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "product",
+    "product_version",
+    "vcs",
+    "object_format",
+    "revision",
+    "tree",
+    "tracked_files_count",
+    "tracked_files_digest_contract",
+    "tracked_files_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "kind": { "const": "aibc-source-revision" },
+    "product": { "const": "aibc" },
+    "product_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "vcs": { "const": "git" },
+    "object_format": { "enum": ["sha1", "sha256"] },
+    "revision": { "$ref": "#/$defs/object_id" },
+    "tree": { "$ref": "#/$defs/object_id" },
+    "tracked_files_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "tracked_files_digest_contract": {
+      "const": "aibc-git-index-v1-sha256"
+    },
+    "tracked_files_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "object_format": { "const": "sha1" } } },
+      "then": {
+        "properties": {
+          "revision": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "tree": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+        }
+      },
+      "else": {
+        "properties": {
+          "revision": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "tree": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "object_id": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+    }
+  }
+}

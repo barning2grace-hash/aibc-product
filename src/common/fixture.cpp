@@ -22,6 +22,35 @@
 #endif
 
 namespace aibc::app {
+
+AuthorizedRoot::~AuthorizedRoot() {
+    if (native_handle_ == -1) {
+        return;
+    }
+#if defined(_WIN32)
+    CloseHandle(reinterpret_cast<HANDLE>(native_handle_));
+#else
+    (void)::close(static_cast<int>(native_handle_));
+#endif
+}
+
+AuthorizedRoot::AuthorizedRoot(AuthorizedRoot&& other) noexcept
+    : path_(std::move(other.path_)), native_handle_(other.native_handle_) {
+    other.native_handle_ = -1;
+}
+
+AuthorizedRoot& AuthorizedRoot::operator=(AuthorizedRoot&& other) noexcept {
+    if (this == &other) {
+        return *this;
+    }
+    AuthorizedRoot previous;
+    previous.native_handle_ = native_handle_;
+    path_ = std::move(other.path_);
+    native_handle_ = other.native_handle_;
+    other.native_handle_ = -1;
+    return *this;
+}
+
 namespace {
 
 std::uint32_t read_u32(const std::uint8_t* data) noexcept {
@@ -87,6 +116,11 @@ class FileHandle final {
     FileHandle(const FileHandle&) = delete;
     FileHandle& operator=(const FileHandle&) = delete;
     HANDLE get() const noexcept { return value_; }
+    HANDLE release() noexcept {
+        const HANDLE value = value_;
+        value_ = INVALID_HANDLE_VALUE;
+        return value;
+    }
 
   private:
     HANDLE value_ = INVALID_HANDLE_VALUE;
@@ -117,11 +151,29 @@ std::optional<std::filesystem::path> final_path_from_handle(HANDLE handle) {
 }
 
 aibc_v1_status read_authorized_file(const std::filesystem::path& input,
-                                    const std::vector<std::filesystem::path>& allowed_roots,
+                                    const std::vector<AuthorizedRoot>& allowed_roots,
                                     std::vector<std::uint8_t>& bytes, std::string& error_code) {
     const auto absolute = std::filesystem::absolute(input).lexically_normal();
     if (path_has_nul(absolute) || unsafe_windows_path(absolute)) {
         error_code = "unsafe_path";
+        return AIBC_STATUS_IO_ERROR;
+    }
+    bool allowed = allowed_roots.empty();
+    for (const auto& root : allowed_roots) {
+        if (!inside_root(absolute, root.path())) {
+            continue;
+        }
+        const auto frozen_path =
+            final_path_from_handle(reinterpret_cast<HANDLE>(root.native_handle()));
+        if (!frozen_path || comparable_path(*frozen_path) != comparable_path(root.path())) {
+            error_code = "unsafe_path";
+            return AIBC_STATUS_IO_ERROR;
+        }
+        allowed = true;
+        break;
+    }
+    if (!allowed) {
+        error_code = "root_escape";
         return AIBC_STATUS_IO_ERROR;
     }
     FileHandle handle(CreateFileW(
@@ -144,15 +196,8 @@ aibc_v1_status read_authorized_file(const std::filesystem::path& input,
         error_code = "unsafe_path";
         return AIBC_STATUS_IO_ERROR;
     }
-    bool allowed = allowed_roots.empty();
-    for (const auto& root : allowed_roots) {
-        if (inside_root(*final_path, std::filesystem::canonical(root))) {
-            allowed = true;
-            break;
-        }
-    }
-    if (!allowed) {
-        error_code = "root_escape";
+    if (comparable_path(absolute) != comparable_path(*final_path)) {
+        error_code = "unsafe_path";
         return AIBC_STATUS_IO_ERROR;
     }
     LARGE_INTEGER size{};
@@ -195,6 +240,11 @@ class FileDescriptor final {
     FileDescriptor(const FileDescriptor&) = delete;
     FileDescriptor& operator=(const FileDescriptor&) = delete;
     int get() const noexcept { return value_; }
+    int release() noexcept {
+        const int value = value_;
+        value_ = -1;
+        return value;
+    }
 
   private:
     int value_ = -1;
@@ -211,21 +261,76 @@ std::optional<std::filesystem::path> final_path_from_descriptor(int descriptor) 
     return std::filesystem::path(value.data()).lexically_normal();
 }
 
+bool root_path_matches_descriptor(const AuthorizedRoot& root) {
+    struct stat frozen_metadata {};
+    struct stat path_metadata {};
+    return ::fstat(static_cast<int>(root.native_handle()), &frozen_metadata) == 0 &&
+           ::lstat(root.path().c_str(), &path_metadata) == 0 && S_ISDIR(path_metadata.st_mode) &&
+           frozen_metadata.st_dev == path_metadata.st_dev &&
+           frozen_metadata.st_ino == path_metadata.st_ino;
+}
+
+int open_from_authorized_root(const AuthorizedRoot& root, const std::filesystem::path& absolute) {
+    const auto relative = absolute.lexically_relative(root.path());
+    if (relative.empty() || relative.is_absolute()) {
+        return -1;
+    }
+    std::vector<std::filesystem::path> components;
+    for (const auto& component : relative) {
+        if (component.empty() || component == "." || component == "..") {
+            return -1;
+        }
+        components.push_back(component);
+    }
+    if (components.empty()) {
+        return -1;
+    }
+    int current = ::fcntl(static_cast<int>(root.native_handle()), F_DUPFD_CLOEXEC, 0);
+    if (current < 0) {
+        return -1;
+    }
+    for (std::size_t index = 0; index < components.size(); ++index) {
+        const bool final_component = index + 1 == components.size();
+        const int flags = final_component ? O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK
+                                          : O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_DIRECTORY;
+        const int next = ::openat(current, components[index].c_str(), flags);
+        (void)::close(current);
+        if (next < 0) {
+            return -1;
+        }
+        current = next;
+    }
+    return current;
+}
+
 aibc_v1_status read_authorized_file(const std::filesystem::path& input,
-                                    const std::vector<std::filesystem::path>& allowed_roots,
+                                    const std::vector<AuthorizedRoot>& allowed_roots,
                                     std::vector<std::uint8_t>& bytes, std::string& error_code) {
     const auto absolute = std::filesystem::absolute(input).lexically_normal();
     if (path_has_nul(absolute)) {
         error_code = "unsafe_path";
         return AIBC_STATUS_IO_ERROR;
     }
+    const AuthorizedRoot* authorized_root = nullptr;
+    for (const auto& root : allowed_roots) {
+        if (inside_root(absolute, root.path()) && root_path_matches_descriptor(root)) {
+            authorized_root = &root;
+            break;
+        }
+    }
+    if (!allowed_roots.empty() && authorized_root == nullptr) {
+        error_code = "root_escape";
+        return AIBC_STATUS_IO_ERROR;
+    }
     FileDescriptor descriptor(
-        ::open(absolute.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
+        authorized_root != nullptr
+            ? open_from_authorized_root(*authorized_root, absolute)
+            : ::open(absolute.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
     if (descriptor.get() < 0) {
         error_code = "source_unavailable";
         return AIBC_STATUS_IO_ERROR;
     }
-    struct stat metadata{};
+    struct stat metadata {};
     if (::fstat(descriptor.get(), &metadata) != 0 || !S_ISREG(metadata.st_mode)) {
         error_code = "source_unavailable";
         return AIBC_STATUS_IO_ERROR;
@@ -235,15 +340,8 @@ aibc_v1_status read_authorized_file(const std::filesystem::path& input,
         error_code = "source_unavailable";
         return AIBC_STATUS_IO_ERROR;
     }
-    bool allowed = allowed_roots.empty();
-    for (const auto& root : allowed_roots) {
-        if (inside_root(*final_path, std::filesystem::canonical(root))) {
-            allowed = true;
-            break;
-        }
-    }
-    if (!allowed) {
-        error_code = "root_escape";
+    if (comparable_path(absolute) != comparable_path(*final_path)) {
+        error_code = "unsafe_path";
         return AIBC_STATUS_IO_ERROR;
     }
     if (metadata.st_size < 40 ||
@@ -279,6 +377,55 @@ aibc_v1_status read_authorized_file(const std::filesystem::path& input,
 #endif
 
 } // namespace
+
+bool freeze_authorized_root(const std::filesystem::path& input, AuthorizedRoot& output) noexcept {
+    output = AuthorizedRoot{};
+    try {
+        const auto absolute = std::filesystem::absolute(input).lexically_normal();
+        const auto canonical = std::filesystem::canonical(absolute);
+        if (path_has_nul(absolute) || comparable_path(absolute) != comparable_path(canonical)) {
+            return false;
+        }
+#if defined(_WIN32)
+        if (unsafe_windows_path(absolute)) {
+            return false;
+        }
+        FileHandle handle(CreateFileW(
+            canonical.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        if (handle.get() == INVALID_HANDLE_VALUE) {
+            return false;
+        }
+        FILE_ATTRIBUTE_TAG_INFO attributes{};
+        const auto final_path = final_path_from_handle(handle.get());
+        if (GetFileInformationByHandleEx(handle.get(), FileAttributeTagInfo, &attributes,
+                                         sizeof(attributes)) == 0 ||
+            (attributes.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+            (attributes.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || !final_path ||
+            comparable_path(*final_path) != comparable_path(canonical)) {
+            return false;
+        }
+        output.path_ = canonical;
+        output.native_handle_ = reinterpret_cast<std::intptr_t>(handle.release());
+#else
+        FileDescriptor descriptor(
+            ::open(canonical.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_DIRECTORY));
+        if (descriptor.get() < 0) {
+            return false;
+        }
+        struct stat metadata {};
+        if (::fstat(descriptor.get(), &metadata) != 0 || !S_ISDIR(metadata.st_mode)) {
+            return false;
+        }
+        output.path_ = canonical;
+        output.native_handle_ = descriptor.release();
+#endif
+        return true;
+    } catch (...) {
+        output = AuthorizedRoot{};
+        return false;
+    }
+}
 
 void FixtureImage::refresh(std::uint32_t width, std::uint32_t height, std::size_t stride) noexcept {
     plane = {sizeof(aibc_v1_image_plane), pixels.data(), pixels.size(), stride};
@@ -330,7 +477,7 @@ aibc_v1_status parse_gray8_fixture_bytes(const std::uint8_t* data, std::size_t s
 }
 
 aibc_v1_status load_gray8_fixture(const std::filesystem::path& input,
-                                  const std::vector<std::filesystem::path>& allowed_roots,
+                                  const std::vector<AuthorizedRoot>& allowed_roots,
                                   FixtureImage& output, std::string& error_code) noexcept {
     output = FixtureImage{};
     error_code.clear();

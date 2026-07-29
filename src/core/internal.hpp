@@ -15,6 +15,7 @@ inline constexpr std::size_t kMaxImageBytes = 64u * 1024u * 1024u;
 inline constexpr std::uint32_t kMaxResults = 256;
 inline constexpr std::uint32_t kMaxTimeoutMs = 120000;
 inline constexpr std::size_t kMaxPlugins = 16;
+inline constexpr std::size_t kMaxTraceEvents = 64;
 
 struct SymbolData {
     std::string symbology;
@@ -29,9 +30,17 @@ struct DiagnosticData {
     std::string message;
 };
 
+struct TraceEventData {
+    aibc_v1_trace_stage stage = 0;
+    aibc_v1_status status = AIBC_STATUS_INTERNAL_ERROR;
+    std::uint32_t flags = 0;
+    std::uint64_t duration_ns = 0;
+};
+
 struct ResultData {
     std::vector<SymbolData> symbols;
     std::vector<DiagnosticData> diagnostics;
+    std::vector<TraceEventData> trace_events;
 };
 
 class Plugin;

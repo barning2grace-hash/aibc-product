@@ -8,15 +8,25 @@ import { WorkerDeadlineError, WorkerManager } from "../dist/worker-manager.js";
 
 const fakeWorker = path.resolve("test/fake-worker.mjs");
 
-function request(manager, id = "request-1", timeout = 1000) {
+function request(manager, id = "request-1", timeout = 1000, protocolVersion = "1.0") {
   return manager.request(
-    { protocol_version: "1.0", request_id: id, method: "capabilities" },
+    { protocol_version: protocolVersion, request_id: id, method: "capabilities" },
     id,
     timeout
   );
 }
 
-for (const mode of ["crash", "malformed", "invalid-utf8", "oversize", "wrong-id", "multiline"]) {
+for (const mode of [
+  "crash",
+  "malformed",
+  "scalar",
+  "invalid-utf8",
+  "oversize",
+  "wrong-id",
+  "multiline",
+  "duplicate-key",
+  "duplicate-nested-key",
+]) {
   test(`WorkerManager rejects ${mode} worker output`, async () => {
     const manager = new WorkerManager(process.execPath, [fakeWorker, mode]);
     try {
@@ -26,6 +36,37 @@ for (const mode of ["crash", "malformed", "invalid-utf8", "oversize", "wrong-id"
     }
   });
 }
+
+test("WorkerManager accepts protocol 1.1 and rejects a mismatched response revision", async () => {
+  const accepted = new WorkerManager(process.execPath, [fakeWorker, "normal"]);
+  try {
+    assert.equal((await request(accepted, "request-v11", 5000, "1.1")).protocol_version, "1.1");
+  } finally {
+    await accepted.close();
+  }
+
+  const rejected = new WorkerManager(process.execPath, [fakeWorker, "wrong-version"]);
+  try {
+    await assert.rejects(request(rejected, "request-v11", 5000, "1.1"));
+  } finally {
+    await rejected.close();
+  }
+});
+
+test("WorkerManager rejects an unsupported request revision before spawning", async () => {
+  const manager = new WorkerManager(process.execPath, [fakeWorker, "normal"]);
+  try {
+    await assert.rejects(
+      manager.request(
+        { protocol_version: "2.0", request_id: "unsupported", method: "capabilities" },
+        "unsupported",
+        1000
+      )
+    );
+  } finally {
+    await manager.close();
+  }
+});
 
 test("WorkerManager accepts an exact-limit response line", async () => {
   const manager = new WorkerManager(process.execPath, [fakeWorker, "exact-limit"]);
@@ -54,7 +95,8 @@ test("WorkerManager isolates an exited worker generation before restart", async 
   const marker = path.join(temporary, "first-timeout");
   const manager = new WorkerManager(process.execPath, [fakeWorker, "timeout-once", marker]);
   try {
-    await assert.rejects(request(manager, "request-1", 50), WorkerDeadlineError);
+    // Allow a cold child to consume the first request before the fixture deliberately times out.
+    await assert.rejects(request(manager, "request-1", 500), WorkerDeadlineError);
     assert.equal((await request(manager, "request-2", 1000)).request_id, "request-2");
   } finally {
     await manager.close();
@@ -86,7 +128,21 @@ test("WorkerManager requests a clean shutdown", async () => {
   try {
     await request(manager);
     await manager.close();
-    assert.equal(fs.readFileSync(marker, "utf8"), "shutdown");
+    assert.equal(fs.readFileSync(marker, "utf8"), "1.0");
+  } finally {
+    await manager.close();
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test("WorkerManager clean shutdown uses the active protocol 1.1 revision", async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "aibc-worker-shutdown-v11-"));
+  const marker = path.join(temporary, "shutdown");
+  const manager = new WorkerManager(process.execPath, [fakeWorker, "shutdown-marker", marker]);
+  try {
+    await request(manager, "request-v11", 1000, "1.1");
+    await manager.close();
+    assert.equal(fs.readFileSync(marker, "utf8"), "1.1");
   } finally {
     await manager.close();
     fs.rmSync(temporary, { recursive: true, force: true });

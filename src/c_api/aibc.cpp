@@ -1,4 +1,8 @@
+#include "../core/image_foundations.hpp"
 #include "../core/internal.hpp"
+#include "../core/scan_options.hpp"
+#include "../core/trace.hpp"
+#include "../core/workspace.hpp"
 #include "../plugin_host/plugin_host.hpp"
 
 #include <aibc/aibc.h>
@@ -37,6 +41,7 @@ struct CapabilityCache {
     std::uint32_t max_width = 0;
     std::uint32_t max_height = 0;
     std::uint32_t max_payload_bytes = 0;
+    std::uint32_t flags = 0;
 };
 
 } // namespace
@@ -170,6 +175,7 @@ aibc_v1_status AIBC_CALL aibc_v1_runtime_create(const aibc_v1_runtime_options* o
             cache.max_width = plugin->max_width();
             cache.max_height = plugin->max_height();
             cache.max_payload_bytes = plugin->max_payload_bytes();
+            cache.flags = plugin->flags();
             runtime->state->plugins.push_back(std::move(plugin));
             runtime->capabilities.push_back(std::move(cache));
             auto& stored = runtime->capabilities.back();
@@ -227,6 +233,7 @@ aibc_v1_status AIBC_CALL aibc_v1_runtime_get_capability(const aibc_v1_runtime* r
     out_capability->max_width = source.max_width;
     out_capability->max_height = source.max_height;
     out_capability->max_payload_bytes = source.max_payload_bytes;
+    out_capability->flags = source.flags;
     aibc::internal::clear_last_error();
     return AIBC_STATUS_OK;
 }
@@ -276,12 +283,8 @@ aibc_v1_status AIBC_CALL aibc_v1_scanner_decode(aibc_v1_scanner* scanner,
             aibc::internal::set_last_error("invalid scanner");
             return AIBC_STATUS_INVALID_ARGUMENT;
         }
-        auto status = aibc::internal::validate_image(image);
-        if (status != AIBC_STATUS_OK) {
-            aibc::internal::set_last_error("invalid image view");
-            return status;
-        }
-        status = aibc::internal::validate_scan_options(options);
+        aibc::internal::ParsedScanOptions parsed_options;
+        auto status = aibc::internal::parse_scan_options(options, parsed_options);
         if (status != AIBC_STATUS_OK) {
             aibc::internal::set_last_error("invalid scan options");
             return status;
@@ -292,17 +295,65 @@ aibc_v1_status AIBC_CALL aibc_v1_scanner_decode(aibc_v1_scanner* scanner,
         }
 
         auto results = std::make_unique<aibc_v1_result_set>();
-        const auto result_limit = options != nullptr && options->max_results != 0
-                                      ? options->max_results
-                                      : aibc::internal::kMaxResults;
+        aibc::internal::TraceRecorder trace(parsed_options.trace_level, results->data);
+        const auto input_span = trace.begin();
+        trace.end(input_span, AIBC_TRACE_STAGE_INPUT_VALIDATION, AIBC_STATUS_OK);
+
+        const auto normalization_span = trace.begin();
+        aibc::internal::BoundedWorkspace workspace;
+        status = aibc::internal::BoundedWorkspace::create(workspace);
+        if (status != AIBC_STATUS_OK) {
+            aibc::internal::set_last_error("workspace creation failed");
+            return status;
+        }
+        void* normalized_storage = nullptr;
+        status = workspace.allocate(sizeof(aibc::internal::NormalizedImage),
+                                    alignof(aibc::internal::NormalizedImage), &normalized_storage);
+        if (status != AIBC_STATUS_OK) {
+            aibc::internal::set_last_error("workspace exhausted");
+            return status;
+        }
+        auto* normalized = ::new (normalized_storage) aibc::internal::NormalizedImage();
+        struct NormalizedImageGuard {
+            aibc::internal::NormalizedImage* value;
+            ~NormalizedImageGuard() { value->~NormalizedImage(); }
+        } normalized_guard{normalized};
+        status = aibc::internal::normalize_gray8_image(
+            image, parsed_options.has_region ? &parsed_options.region : nullptr, *normalized);
+        if (status != AIBC_STATUS_OK) {
+            aibc::internal::set_last_error("invalid image view");
+            return status;
+        }
+        trace.end(normalization_span, AIBC_TRACE_STAGE_REGION_NORMALIZATION, AIBC_STATUS_OK);
+
+        const auto routing_span = trace.begin();
+        aibc::internal::Plugin** compatible_plugins = nullptr;
+        if (!scanner->state->plugins.empty()) {
+            void* compatible_storage = nullptr;
+            status = workspace.allocate(aibc::internal::kMaxPlugins * sizeof(*compatible_plugins),
+                                        alignof(aibc::internal::Plugin*), &compatible_storage);
+            if (status != AIBC_STATUS_OK) {
+                aibc::internal::set_last_error("workspace exhausted");
+                return status;
+            }
+            compatible_plugins = static_cast<aibc::internal::Plugin**>(compatible_storage);
+        }
+        std::size_t compatible_count = 0;
         for (const auto& plugin : scanner->state->plugins) {
+            if (plugin->supports(normalized->view())) {
+                compatible_plugins[compatible_count++] = plugin.get();
+            }
+        }
+        trace.end(routing_span, AIBC_TRACE_STAGE_PLUGIN_ROUTING, AIBC_STATUS_OK);
+
+        const auto result_limit = parsed_options.max_results;
+        for (std::size_t index = 0; index < compatible_count; ++index) {
             if (results->data.symbols.size() >= result_limit) {
                 break;
             }
-            if (!plugin->supports(*image)) {
-                continue;
-            }
-            status = plugin->decode(image, options, results->data);
+            const auto plugin_span = trace.begin();
+            status = compatible_plugins[index]->decode(&normalized->view(), options, results->data);
+            trace.end(plugin_span, AIBC_TRACE_STAGE_PLUGIN_DECODE, status);
             if (status != AIBC_STATUS_OK && status != AIBC_STATUS_NO_SYMBOL) {
                 aibc::internal::set_last_error("plugin decode failed");
                 return status;
@@ -310,6 +361,12 @@ aibc_v1_status AIBC_CALL aibc_v1_scanner_decode(aibc_v1_scanner* scanner,
         }
         const auto final_status =
             results->data.symbols.empty() ? AIBC_STATUS_NO_SYMBOL : AIBC_STATUS_OK;
+        const auto final_span = trace.begin();
+        trace.end(final_span, AIBC_TRACE_STAGE_FINAL_STATUS, final_status);
+        if (trace.truncated()) {
+            results->data.diagnostics.push_back(
+                {AIBC_STATUS_LIMIT_EXCEEDED, "trace event limit reached"});
+        }
         *out_results = results.release();
         aibc::internal::clear_last_error();
         return final_status;
@@ -379,6 +436,38 @@ aibc_v1_status AIBC_CALL aibc_v1_result_set_get_diagnostic(
     out_diagnostic->struct_size = sizeof(*out_diagnostic);
     out_diagnostic->code = source.code;
     out_diagnostic->message = view_of(source.message);
+    aibc::internal::clear_last_error();
+    return AIBC_STATUS_OK;
+}
+
+aibc_v1_status AIBC_CALL aibc_v1_result_set_get_trace_count(const aibc_v1_result_set* results,
+                                                            size_t* out_count) {
+    if (results == nullptr || out_count == nullptr) {
+        aibc::internal::set_last_error("invalid trace count request");
+        return AIBC_STATUS_INVALID_ARGUMENT;
+    }
+    *out_count = results->data.trace_events.size();
+    aibc::internal::clear_last_error();
+    return AIBC_STATUS_OK;
+}
+
+aibc_v1_status AIBC_CALL aibc_v1_result_set_get_trace_event(const aibc_v1_result_set* results,
+                                                            size_t index,
+                                                            aibc_v1_trace_event_view* out_event) {
+    if (results == nullptr || out_event == nullptr ||
+        out_event->struct_size < AIBC_V1_TRACE_EVENT_VIEW_MIN_SIZE ||
+        index >= results->data.trace_events.size()) {
+        aibc::internal::set_last_error("invalid trace event request");
+        return AIBC_STATUS_INVALID_ARGUMENT;
+    }
+    const auto caller_size = out_event->struct_size;
+    const auto& source = results->data.trace_events[index];
+    std::memset(out_event, 0, std::min<std::size_t>(caller_size, sizeof(*out_event)));
+    out_event->struct_size = sizeof(*out_event);
+    out_event->stage = source.stage;
+    out_event->status = source.status;
+    out_event->flags = source.flags;
+    out_event->duration_ns = source.duration_ns;
     aibc::internal::clear_last_error();
     return AIBC_STATUS_OK;
 }

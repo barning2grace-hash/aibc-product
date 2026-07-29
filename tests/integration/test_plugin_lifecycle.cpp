@@ -160,13 +160,9 @@ int main(int argc, char** argv) {
     (void)unsetenv("AIBC_TEST_LIFECYCLE_LOG");
 #endif
     std::filesystem::remove(lifecycle_log, remove_error);
-    for (const char event : {'Q', 'G', 'C', 'F', 'S', 'D'}) {
-        if (std::count(events.begin(), events.end(), event) != 4) {
-            return 9;
-        }
-    }
-    if (std::count(events.begin(), events.end(), 'X') != 1) {
-        return 10;
+    const std::string expected_events = "QGCFSXDQGCFSDQGCFSDQGCFSD";
+    if (events != expected_events) {
+        return 9;
     }
     return 0;
 }

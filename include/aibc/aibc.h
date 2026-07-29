@@ -43,6 +43,24 @@ typedef int32_t aibc_v1_status;
 typedef uint32_t aibc_v1_pixel_format;
 #define AIBC_PIXEL_FORMAT_GRAY8 ((aibc_v1_pixel_format)1u)
 
+#define AIBC_ORIENTATION_0 UINT32_C(0)
+#define AIBC_ORIENTATION_90 UINT32_C(90)
+#define AIBC_ORIENTATION_180 UINT32_C(180)
+#define AIBC_ORIENTATION_270 UINT32_C(270)
+
+typedef uint32_t aibc_v1_trace_level;
+#define AIBC_TRACE_NONE ((aibc_v1_trace_level)0u)
+#define AIBC_TRACE_BASIC ((aibc_v1_trace_level)1u)
+
+typedef uint32_t aibc_v1_trace_stage;
+#define AIBC_TRACE_STAGE_INPUT_VALIDATION ((aibc_v1_trace_stage)1u)
+#define AIBC_TRACE_STAGE_REGION_NORMALIZATION ((aibc_v1_trace_stage)2u)
+#define AIBC_TRACE_STAGE_PLUGIN_ROUTING ((aibc_v1_trace_stage)3u)
+#define AIBC_TRACE_STAGE_PLUGIN_DECODE ((aibc_v1_trace_stage)4u)
+#define AIBC_TRACE_STAGE_FINAL_STATUS ((aibc_v1_trace_stage)5u)
+
+#define AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA UINT32_C(1)
+
 typedef uint32_t aibc_v1_thread_model;
 #define AIBC_THREAD_MODEL_REENTRANT ((aibc_v1_thread_model)1u)
 #define AIBC_THREAD_MODEL_INSTANCE_SERIAL ((aibc_v1_thread_model)2u)
@@ -97,11 +115,23 @@ typedef struct aibc_v1_image_view {
     size_t plane_count;
 } aibc_v1_image_view;
 
+typedef struct aibc_v1_region {
+    uint32_t struct_size;
+    uint32_t x;
+    uint32_t y;
+    uint32_t width;
+    uint32_t height;
+    uint32_t flags;
+} aibc_v1_region;
+
 typedef struct aibc_v1_scan_options {
     uint32_t struct_size;
     uint32_t flags;
     uint32_t max_results;
     uint32_t timeout_ms;
+    aibc_v1_trace_level trace_level;
+    uint32_t reserved0;
+    aibc_v1_region region;
 } aibc_v1_scan_options;
 
 typedef struct aibc_v1_capability {
@@ -135,6 +165,14 @@ typedef struct aibc_v1_diagnostic_view {
     aibc_v1_string_view message;
 } aibc_v1_diagnostic_view;
 
+typedef struct aibc_v1_trace_event_view {
+    uint32_t struct_size;
+    aibc_v1_trace_stage stage;
+    aibc_v1_status status;
+    uint32_t flags;
+    uint64_t duration_ns;
+} aibc_v1_trace_event_view;
+
 #define AIBC_V1_VERSION_MIN_SIZE                                                                   \
     ((uint32_t)(offsetof(aibc_v1_version, build_id) + sizeof(((aibc_v1_version*)0)->build_id)))
 #define AIBC_V1_RUNTIME_OPTIONS_MIN_SIZE                                                           \
@@ -146,6 +184,8 @@ typedef struct aibc_v1_diagnostic_view {
 #define AIBC_V1_IMAGE_VIEW_MIN_SIZE                                                                \
     ((uint32_t)(offsetof(aibc_v1_image_view, plane_count) +                                        \
                 sizeof(((aibc_v1_image_view*)0)->plane_count)))
+#define AIBC_V1_REGION_MIN_SIZE                                                                    \
+    ((uint32_t)(offsetof(aibc_v1_region, flags) + sizeof(((aibc_v1_region*)0)->flags)))
 #define AIBC_V1_SCAN_OPTIONS_MIN_SIZE                                                              \
     ((uint32_t)(offsetof(aibc_v1_scan_options, timeout_ms) +                                       \
                 sizeof(((aibc_v1_scan_options*)0)->timeout_ms)))
@@ -156,10 +196,14 @@ typedef struct aibc_v1_diagnostic_view {
 #define AIBC_V1_DIAGNOSTIC_VIEW_MIN_SIZE                                                           \
     ((uint32_t)(offsetof(aibc_v1_diagnostic_view, message) +                                       \
                 sizeof(((aibc_v1_diagnostic_view*)0)->message)))
+#define AIBC_V1_TRACE_EVENT_VIEW_MIN_SIZE                                                          \
+    ((uint32_t)(offsetof(aibc_v1_trace_event_view, duration_ns) +                                  \
+                sizeof(((aibc_v1_trace_event_view*)0)->duration_ns)))
 
 /* Returned views are borrowed and immutable. Capability views remain valid until the
  * owning Runtime is released; result and diagnostic views remain valid until the owning
- * ResultSet is released. Callers must not free view pointers or race release with access. */
+ * ResultSet is released. Trace events contain no pointers and are copied into caller storage.
+ * Callers must not free view pointers or race release with access. */
 
 AIBC_API aibc_v1_status AIBC_CALL aibc_v1_get_version(aibc_v1_version* out_version);
 AIBC_API aibc_v1_status AIBC_CALL aibc_v1_get_last_error(char* buffer, size_t capacity,
@@ -191,6 +235,10 @@ AIBC_API aibc_v1_status AIBC_CALL
 aibc_v1_result_set_get_diagnostic_count(const aibc_v1_result_set* results, size_t* out_count);
 AIBC_API aibc_v1_status AIBC_CALL aibc_v1_result_set_get_diagnostic(
     const aibc_v1_result_set* results, size_t index, aibc_v1_diagnostic_view* out_diagnostic);
+AIBC_API aibc_v1_status AIBC_CALL
+aibc_v1_result_set_get_trace_count(const aibc_v1_result_set* results, size_t* out_count);
+AIBC_API aibc_v1_status AIBC_CALL aibc_v1_result_set_get_trace_event(
+    const aibc_v1_result_set* results, size_t index, aibc_v1_trace_event_view* out_event);
 AIBC_API void AIBC_CALL aibc_v1_result_set_release(aibc_v1_result_set* results);
 
 AIBC_API aibc_v1_status AIBC_CALL aibc_v1_cancel_token_create(aibc_v1_cancel_token** out_token);

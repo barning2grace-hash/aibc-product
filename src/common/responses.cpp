@@ -2,6 +2,8 @@
 
 #include "json.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <sstream>
 
 namespace aibc::app {
@@ -39,6 +41,10 @@ std::string thread_model_name(aibc_v1_thread_model value) {
     }
 }
 
+std::string_view schema_version_name(NativeSchemaVersion version) noexcept {
+    return version == NativeSchemaVersion::V1_1 ? "1.1" : "1.0";
+}
+
 } // namespace
 
 std::string status_name(aibc_v1_status status) {
@@ -70,11 +76,13 @@ std::string status_name(aibc_v1_status status) {
     }
 }
 
-std::string capabilities_json(aibc_v1_runtime* runtime, std::string_view request_id) {
+std::string capabilities_json(aibc_v1_runtime* runtime, std::string_view request_id,
+                              NativeSchemaVersion version) {
     std::size_t count = 0;
     const auto status = aibc_v1_runtime_get_capability_count(runtime, &count);
     std::ostringstream output;
-    output << "{\"schema_version\":\"1.0\",\"request_id\":" << json_string(request_id)
+    output << "{\"schema_version\":" << json_string(schema_version_name(version))
+           << ",\"request_id\":" << json_string(request_id)
            << ",\"status\":" << json_string(status_name(status)) << ",\"sdk\":" << sdk_json()
            << ",\"adapter_version\":\"native\",\"plugins\":[";
     for (std::size_t index = 0; index < count; ++index) {
@@ -102,13 +110,19 @@ std::string capabilities_json(aibc_v1_runtime* runtime, std::string_view request
               "\"limits\":{\"max_width\":16384,\"max_height\":16384,"
               "\"max_image_bytes\":67108864},\"profiles\":[\"default\"],"
               "\"feature_flags\":{\"native_decoding\":false,"
-              "\"image_file_decoding\":false,\"network_access\":false},\"warnings\":[]}";
+              "\"image_file_decoding\":false,\"network_access\":false";
+    if (version == NativeSchemaVersion::V1_1) {
+        output << ",\"roi\":true,\"orientation\":true,\"basic_trace\":true";
+    }
+    output << "},\"warnings\":[]}";
     return output.str();
 }
 
-std::string capabilities_error_json(aibc_v1_status status, std::string_view request_id) {
+std::string capabilities_error_json(aibc_v1_status status, std::string_view request_id,
+                                    NativeSchemaVersion version) {
     std::ostringstream output;
-    output << "{\"schema_version\":\"1.0\",\"request_id\":" << json_string(request_id)
+    output << "{\"schema_version\":" << json_string(schema_version_name(version))
+           << ",\"request_id\":" << json_string(request_id)
            << ",\"status\":" << json_string(status_name(status))
            << ",\"sdk\":{\"version\":\"unknown\",\"abi_version\":0,"
               "\"build_id\":\"unknown\"},\"adapter_version\":\"native\",\"plugins\":[],"
@@ -116,14 +130,19 @@ std::string capabilities_error_json(aibc_v1_status status, std::string_view requ
               "\"limits\":{\"max_width\":16384,\"max_height\":16384,"
               "\"max_image_bytes\":67108864},\"profiles\":[\"default\"],"
               "\"feature_flags\":{\"native_decoding\":false,"
-              "\"image_file_decoding\":false,\"network_access\":false},\"warnings\":[]}";
+              "\"image_file_decoding\":false,\"network_access\":false";
+    if (version == NativeSchemaVersion::V1_1) {
+        output << ",\"roi\":true,\"orientation\":true,\"basic_trace\":true";
+    }
+    output << "},\"warnings\":[]}";
     return output.str();
 }
 
 std::string decode_json(aibc_v1_status status, const aibc_v1_result_set* results,
-                        std::string_view request_id) {
+                        std::string_view request_id, NativeSchemaVersion version) {
     std::ostringstream output;
-    output << "{\"schema_version\":\"1.0\",\"request_id\":" << json_string(request_id)
+    output << "{\"schema_version\":" << json_string(schema_version_name(version))
+           << ",\"request_id\":" << json_string(request_id)
            << ",\"status\":" << json_string(status_name(status)) << ",\"symbols\":[";
     std::size_t count = 0;
     if (results != nullptr) {
@@ -170,8 +189,33 @@ std::string decode_json(aibc_v1_status status, const aibc_v1_result_set* results
         first_diagnostic = false;
         output << json_string(string_from(diagnostic.message));
     }
-    output << "],\"limits_applied\":[],\"artifacts\":[],\"sdk\":" << sdk_json()
-           << ",\"profile\":\"default\"}";
+    output << "],\"limits_applied\":[],\"artifacts\":[]";
+    if (version == NativeSchemaVersion::V1_1) {
+        output << ",\"trace\":[";
+        std::size_t trace_count = 0;
+        if (results != nullptr) {
+            (void)aibc_v1_result_set_get_trace_count(results, &trace_count);
+        }
+        bool first_event = true;
+        constexpr std::uint64_t kMaxJsonSafeInteger = UINT64_C(9007199254740991);
+        for (std::size_t index = 0; index < trace_count; ++index) {
+            aibc_v1_trace_event_view event{};
+            event.struct_size = sizeof(event);
+            if (aibc_v1_result_set_get_trace_event(results, index, &event) != AIBC_STATUS_OK) {
+                continue;
+            }
+            if (!first_event) {
+                output << ',';
+            }
+            first_event = false;
+            output << "{\"stage\":" << event.stage << ",\"status\":" << event.status
+                   << ",\"flags\":" << event.flags
+                   << ",\"duration_ns\":" << std::min(event.duration_ns, kMaxJsonSafeInteger)
+                   << '}';
+        }
+        output << ']';
+    }
+    output << ",\"sdk\":" << sdk_json() << ",\"profile\":\"default\"}";
     return output.str();
 }
 

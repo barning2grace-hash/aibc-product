@@ -130,6 +130,8 @@ jobs:
           -DCMAKE_BUILD_TYPE=Debug
           -DBUILD_TESTING=OFF
           -DAIBC_WARNINGS_AS_ERRORS=ON
+          -DAIBC_ENABLE_ASAN=ON
+          -DAIBC_ENABLE_UBSAN=ON
           -DAIBC_BUILD_FUZZERS=ON
       - name: Build
         run: cmake --build build/fuzz --parallel
@@ -137,3 +139,5 @@ jobs:
         run: build/fuzz/fuzz_worker_json -runs=100 fuzz/corpus/worker
       - name: Image view corpus
         run: build/fuzz/fuzz_gray8_fixture -runs=100 fuzz/corpus/gray8
+      - name: Image foundations corpus
+        run: build/fuzz/fuzz_image_foundations -runs=100 fuzz/corpus/image_foundations

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "base_checkpoint": "883a1cd4d292fb55032167d28ea20b24db30607a",
+  "sdk_export_count": 20,
+  "sdk_exports_added": [
+    "aibc_v1_result_set_get_trace_count",
+    "aibc_v1_result_set_get_trace_event"
+  ],
+  "plugin_exports": ["aibc_plugin_query"],
+  "constants": {
+    "AIBC_ABI_VERSION": 65536,
+    "AIBC_ORIENTATION_0": 0,
+    "AIBC_ORIENTATION_90": 90,
+    "AIBC_ORIENTATION_180": 180,
+    "AIBC_ORIENTATION_270": 270,
+    "AIBC_TRACE_NONE": 0,
+    "AIBC_TRACE_BASIC": 1,
+    "AIBC_TRACE_STAGE_INPUT_VALIDATION": 1,
+    "AIBC_TRACE_STAGE_REGION_NORMALIZATION": 2,
+    "AIBC_TRACE_STAGE_PLUGIN_ROUTING": 3,
+    "AIBC_TRACE_STAGE_PLUGIN_DECODE": 4,
+    "AIBC_TRACE_STAGE_FINAL_STATUS": 5,
+    "AIBC_CAPABILITY_FLAG_ORIENTATION_METADATA": 1,
+    "AIBC_V1_REGION_MIN_SIZE": 24,
+    "AIBC_V1_SCAN_OPTIONS_MIN_SIZE": 16,
+    "AIBC_V1_TRACE_EVENT_VIEW_MIN_SIZE": 24
+  },
+  "platforms": {
+    "windows-msvc": {
+      "calling_convention": "cdecl",
+      "data_model": "LLP64",
+      "pointer_size": 8,
+      "size_t_size": 8,
+      "long_size": 4,
+      "layouts": {
+        "aibc_v1_region": {
+          "sizeof": 24,
+          "alignof": 4,
+          "offsetof": {
+            "struct_size": 0,
+            "x": 4,
+            "y": 8,
+            "width": 12,
+            "height": 16,
+            "flags": 20
+          }
+        },
+        "aibc_v1_scan_options": {
+          "sizeof": 48,
+          "alignof": 4,
+          "offsetof": {
+            "struct_size": 0,
+            "flags": 4,
+            "max_results": 8,
+            "timeout_ms": 12,
+            "trace_level": 16,
+            "reserved0": 20,
+            "region": 24
+          }
+        },
+        "aibc_v1_trace_event_view": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {
+            "struct_size": 0,
+            "stage": 4,
+            "status": 8,
+            "flags": 12,
+            "duration_ns": 16
+          }
+        }
+      }
+    },
+    "windows-mingw": {
+      "calling_convention": "cdecl",
+      "data_model": "LLP64",
+      "pointer_size": 8,
+      "size_t_size": 8,
+      "long_size": 4,
+      "layouts": {
+        "aibc_v1_region": {
+          "sizeof": 24,
+          "alignof": 4,
+          "offsetof": {
+            "struct_size": 0,
+            "x": 4,
+            "y": 8,
+            "width": 12,
+            "height": 16,
+            "flags": 20
+          }
+        },
+        "aibc_v1_scan_options": {
+          "sizeof": 48,
+          "alignof": 4,
+          "offsetof": {
+            "struct_size": 0,
+            "flags": 4,
+            "max_results": 8,
+            "timeout_ms": 12,
+            "trace_level": 16,
+            "reserved0": 20,
+            "region": 24
+          }
+        },
+        "aibc_v1_trace_event_view": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {
+            "struct_size": 0,
+            "stage": 4,
+            "status": 8,
+            "flags": 12,
+            "duration_ns": 16
+          }
+        }
+      }
+    },
+    "linux": {
+      "calling_convention": "c-default",
+      "data_model": "LP64",
+      "pointer_size": 8,
+      "size_t_size": 8,
+      "long_size": 8,
+      "layouts": {
+        "aibc_v1_region": {
+          "sizeof": 24,
+          "alignof": 4,
+          "offsetof": {
+            "struct_size": 0,
+            "x": 4,
+            "y": 8,
+            "width": 12,
+            "height": 16,
+            "flags": 20
+          }
+        },
+        "aibc_v1_scan_options": {
+          "sizeof": 48,
+          "alignof": 4,
+          "offsetof": {
+            "struct_size": 0,
+            "flags": 4,
+            "max_results": 8,
+            "timeout_ms": 12,
+            "trace_level": 16,
+            "reserved0": 20,
+            "region": 24
+          }
+        },
+        "aibc_v1_trace_event_view": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {
+            "struct_size": 0,
+            "stage": 4,
+            "status": 8,
+            "flags": 12,
+            "duration_ns": 16
+          }
+        }
+      }
+    }
+  }
+}

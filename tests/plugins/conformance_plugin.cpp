@@ -5,6 +5,7 @@
 #include <aibc/aibc_plugin.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -25,7 +26,7 @@ constexpr char kFingerprint[] = "aibc-owned-test-plugin";
 constexpr char kSymbology[] = "aibc_test_symbol";
 constexpr aibc_v1_pixel_format kFormats[] = {AIBC_PIXEL_FORMAT_GRAY8};
 std::atomic_uint g_active_calls{0};
-std::atomic_bool g_lifecycle_violation{false};
+[[maybe_unused]] std::atomic_bool g_lifecycle_violation{false};
 
 bool serialized_lifecycle_section() noexcept {
     if constexpr (AIBC_TEST_THREAD_MODEL == AIBC_THREAD_MODEL_GLOBAL_SERIAL) {
@@ -69,8 +70,8 @@ aibc_v1_status AIBC_CALL get_capability(aibc_v1_plugin_capability* output) {
     output->thread_model = AIBC_TEST_THREAD_MODEL;
     output->pixel_formats = kFormats;
     output->pixel_format_count = 1;
-    output->max_width = 16384;
-    output->max_height = 16384;
+    output->max_width = 1;
+    output->max_height = 1;
     return AIBC_STATUS_OK;
 }
 
@@ -152,6 +153,18 @@ aibc_v1_status valid_decode(const aibc_v1_result_sink* sink) {
     return AIBC_STATUS_OK;
 }
 
+void emit_symbols(const aibc_v1_result_sink* sink, std::size_t count, aibc_v1_bytes_view raw) {
+    const aibc_v1_string_view symbology{kSymbology, sizeof(kSymbology) - 1};
+    for (std::size_t index = 0; index < count; ++index) {
+        if (sink->begin_symbol(sink->context) != AIBC_STATUS_OK ||
+            sink->set_symbology(sink->context, symbology) != AIBC_STATUS_OK ||
+            sink->set_raw_bytes(sink->context, raw) != AIBC_STATUS_OK ||
+            sink->end_symbol(sink->context) != AIBC_STATUS_OK) {
+            return;
+        }
+    }
+}
+
 aibc_v1_status AIBC_CALL decode(void* instance, const aibc_v1_image_view* image,
                                 const aibc_v1_scan_options*, const aibc_v1_result_sink* sink) {
     lifecycle_event('X');
@@ -162,6 +175,24 @@ aibc_v1_status AIBC_CALL decode(void* instance, const aibc_v1_image_view* image,
     const auto mode = image->planes[0].data[0];
     if (mode == 6) {
         return valid_decode(sink);
+    }
+    if (mode == 10 || mode == 11) {
+        static constexpr std::array<std::uint8_t, 65520> kArenaPayload{};
+        emit_symbols(sink, mode == 10 ? 64u : 65u, {kArenaPayload.data(), kArenaPayload.size()});
+        return AIBC_STATUS_OK;
+    }
+    if (mode == 12 || mode == 13) {
+        const aibc_v1_string_view diagnostic{"d", 1};
+        const auto count = mode == 12 ? 64u : 65u;
+        for (std::size_t index = 0; index < count; ++index) {
+            (void)sink->add_diagnostic(sink->context, 7, diagnostic);
+        }
+        return AIBC_STATUS_NO_SYMBOL;
+    }
+    if (mode == 14 || mode == 15) {
+        static constexpr std::uint8_t kRaw = 0;
+        emit_symbols(sink, mode == 14 ? 256u : 257u, {&kRaw, 1});
+        return AIBC_STATUS_OK;
     }
     if ((mode >= 1 && mode <= 5) || (mode >= 7 && mode <= 9)) {
         if (mode == 5) {
@@ -174,9 +205,13 @@ aibc_v1_status AIBC_CALL decode(void* instance, const aibc_v1_image_view* image,
         std::atomic_signal_fence(std::memory_order_seq_cst);
     }
     g_active_calls.fetch_sub(1, std::memory_order_acq_rel);
-    return previous == 0 && !g_lifecycle_violation.load(std::memory_order_acquire)
-               ? AIBC_STATUS_NO_SYMBOL
-               : AIBC_STATUS_PLUGIN_ERROR;
+    if constexpr (AIBC_TEST_THREAD_MODEL == AIBC_THREAD_MODEL_REENTRANT) {
+        return AIBC_STATUS_NO_SYMBOL;
+    } else {
+        return previous == 0 && !g_lifecycle_violation.load(std::memory_order_acquire)
+                   ? AIBC_STATUS_NO_SYMBOL
+                   : AIBC_STATUS_PLUGIN_ERROR;
+    }
 }
 
 aibc_v1_status AIBC_CALL reset(void* instance) {

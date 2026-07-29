@@ -13,6 +13,20 @@ bool expect(aibc_v1_status actual, aibc_v1_status expected) {
     return actual == expected;
 }
 
+bool expect_owned_no_symbol(aibc_v1_scanner* scanner, const aibc_v1_image_view& image,
+                            const aibc_v1_scan_options* options) {
+    aibc_v1_result_set* results = nullptr;
+    const auto status = aibc_v1_scanner_decode(scanner, &image, options, nullptr, &results);
+    if (status != AIBC_STATUS_NO_SYMBOL || results == nullptr) {
+        aibc_v1_result_set_release(results);
+        return false;
+    }
+    std::size_t count = 1;
+    const bool empty = aibc_v1_result_set_size(results, &count) == AIBC_STATUS_OK && count == 0;
+    aibc_v1_result_set_release(results);
+    return empty;
+}
+
 std::string last_error() {
     std::size_t required = 0;
     const auto status = aibc_v1_get_last_error(nullptr, 0, &required);
@@ -169,40 +183,143 @@ int main() {
         return 16;
     }
     image.pixel_format = AIBC_PIXEL_FORMAT_GRAY8;
-    image.orientation_degrees = 90;
-    if (!expect(aibc_v1_scanner_decode(scanner, &image, nullptr, nullptr, &results),
-                AIBC_STATUS_INVALID_ARGUMENT)) {
+    image.orientation_degrees = AIBC_ORIENTATION_90;
+    if (!expect_owned_no_symbol(scanner, image, nullptr)) {
         return 17;
     }
-    image.orientation_degrees = 0;
-    image.struct_size = 0;
+    image.orientation_degrees = 45;
     if (!expect(aibc_v1_scanner_decode(scanner, &image, nullptr, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
         return 18;
     }
-    image.struct_size = sizeof(image);
-
-    aibc_v1_scan_options scan_options{sizeof(scan_options), 1, 1, 0};
-    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+    image.orientation_degrees = AIBC_ORIENTATION_0;
+    image.struct_size = 0;
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, nullptr, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
         return 19;
+    }
+    image.struct_size = sizeof(image);
+
+    aibc_v1_scan_options scan_options{};
+    scan_options.struct_size = sizeof(scan_options);
+    scan_options.flags = 1;
+    scan_options.max_results = 1;
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_INVALID_ARGUMENT)) {
+        return 20;
     }
     scan_options.flags = 0;
     scan_options.max_results = 257;
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_LIMIT_EXCEEDED)) {
-        return 20;
+        return 21;
     }
     scan_options.max_results = 1;
     scan_options.timeout_ms = 1;
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_INVALID_ARGUMENT)) {
-        return 21;
+        return 22;
     }
     scan_options.timeout_ms = 120001;
     if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
                 AIBC_STATUS_LIMIT_EXCEEDED)) {
-        return 22;
+        return 23;
+    }
+    scan_options.timeout_ms = 0;
+    scan_options.trace_level = AIBC_TRACE_BASIC;
+
+    scan_options.struct_size = AIBC_V1_SCAN_OPTIONS_MIN_SIZE - 1;
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_INVALID_ARGUMENT)) {
+        return 24;
+    }
+    for (std::uint32_t size = AIBC_V1_SCAN_OPTIONS_MIN_SIZE;
+         size < offsetof(aibc_v1_scan_options, trace_level) + sizeof(scan_options.trace_level);
+         ++size) {
+        scan_options.struct_size = size;
+        if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
+            return 25;
+        }
+    }
+    scan_options.struct_size =
+        offsetof(aibc_v1_scan_options, trace_level) + sizeof(scan_options.trace_level);
+    if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
+        return 26;
+    }
+    scan_options.trace_level = 2;
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_INVALID_ARGUMENT)) {
+        return 27;
+    }
+    scan_options.trace_level = AIBC_TRACE_NONE;
+    scan_options.reserved0 = 1;
+    for (std::uint32_t size = scan_options.struct_size;
+         size < offsetof(aibc_v1_scan_options, reserved0) + sizeof(scan_options.reserved0);
+         ++size) {
+        scan_options.struct_size = size;
+        if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
+            return 28;
+        }
+    }
+    scan_options.struct_size =
+        offsetof(aibc_v1_scan_options, reserved0) + sizeof(scan_options.reserved0);
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_INVALID_ARGUMENT)) {
+        return 29;
+    }
+    scan_options.reserved0 = 0;
+    scan_options.region.struct_size = AIBC_V1_REGION_MIN_SIZE - 1;
+    for (std::uint32_t size = scan_options.struct_size;
+         size < offsetof(aibc_v1_scan_options, region) + sizeof(scan_options.region.struct_size);
+         ++size) {
+        scan_options.struct_size = size;
+        if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
+            return 30;
+        }
+    }
+    scan_options.struct_size =
+        offsetof(aibc_v1_scan_options, region) + sizeof(scan_options.region.struct_size);
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_INVALID_ARGUMENT)) {
+        return 31;
+    }
+    scan_options.region.struct_size = 0;
+    if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
+        return 32;
+    }
+    scan_options.region.struct_size = AIBC_V1_REGION_MIN_SIZE;
+    scan_options.struct_size = sizeof(scan_options) - 1;
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_INVALID_ARGUMENT)) {
+        return 33;
+    }
+    scan_options.struct_size = sizeof(scan_options);
+    scan_options.region = {sizeof(scan_options.region), 1, 1, 1, 1, 0};
+    if (!expect_owned_no_symbol(scanner, image, &scan_options)) {
+        return 34;
+    }
+    scan_options.region.flags = 1;
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_INVALID_ARGUMENT)) {
+        return 35;
+    }
+    scan_options.region.flags = 0;
+    scan_options.region.x = std::numeric_limits<std::uint32_t>::max();
+    if (!expect(aibc_v1_scanner_decode(scanner, &image, &scan_options, nullptr, &results),
+                AIBC_STATUS_LIMIT_EXCEEDED)) {
+        return 36;
+    }
+
+    struct ExtendedScanOptions {
+        aibc_v1_scan_options base;
+        std::uint32_t region_tail;
+    } extended_scan{};
+    extended_scan.base.struct_size = sizeof(extended_scan);
+    extended_scan.base.max_results = 1;
+    extended_scan.base.region = {
+        sizeof(aibc_v1_region) + sizeof(extended_scan.region_tail), 0, 0, 2, 2, 0};
+    if (!expect_owned_no_symbol(scanner, image, &extended_scan.base)) {
+        return 37;
     }
 
     aibc_v1_cancel_token* token = nullptr;
@@ -211,13 +328,13 @@ int main() {
         !expect(aibc_v1_scanner_decode(scanner, &image, nullptr, token, &results),
                 AIBC_STATUS_CANCELLED) ||
         results != nullptr || !expect(aibc_v1_cancel_token_reset(token), AIBC_STATUS_OK)) {
-        return 23;
+        return 38;
     }
     aibc_v1_cancel_token_release(token);
 
     if (aibc_v1_runtime_create(nullptr, nullptr) != AIBC_STATUS_INVALID_ARGUMENT ||
         last_error() != "missing runtime output") {
-        return 24;
+        return 39;
     }
     std::atomic_bool thread_local_ok{false};
     std::thread error_thread([&]() {
@@ -230,7 +347,7 @@ int main() {
     error_thread.join();
     if (!thread_local_ok.load(std::memory_order_acquire) ||
         last_error() != "missing runtime output") {
-        return 25;
+        return 40;
     }
 
     aibc_v1_scanner_release(scanner);

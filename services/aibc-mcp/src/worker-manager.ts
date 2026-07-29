@@ -5,8 +5,10 @@ import { TextDecoder } from "node:util";
 export const MAX_WORKER_REQUEST_BYTES = 64 * 1024;
 export const MAX_WORKER_RESPONSE_BYTES = 16 * 1024 * 1024;
 
+export type WorkerProtocolVersion = "1.0" | "1.1";
+
 export interface WorkerResponse {
-  protocol_version: "1.0";
+  protocol_version: WorkerProtocolVersion;
   request_id: string | null;
   type: "result" | "error";
   result?: Record<string, unknown>;
@@ -15,9 +17,113 @@ export interface WorkerResponse {
 
 interface Pending {
   id: string;
+  protocolVersion: WorkerProtocolVersion;
   resolve: (value: WorkerResponse) => void;
   reject: (reason: Error) => void;
   timer: NodeJS.Timeout;
+}
+
+function hasDuplicateObjectKey(source: string): boolean {
+  let index = 0;
+  let duplicate = false;
+
+  const skipWhitespace = (): void => {
+    while (/\s/u.test(source[index] ?? "")) {
+      ++index;
+    }
+  };
+
+  const readString = (): string => {
+    const start = index;
+    if (source[index++] !== '"') {
+      throw new Error("expected JSON string");
+    }
+    while (index < source.length) {
+      const current = source[index++];
+      if (current === '"') {
+        return JSON.parse(source.slice(start, index)) as string;
+      }
+      if (current === "\\") {
+        const escape = source[index++];
+        if (escape === "u") {
+          index += 4;
+        }
+      }
+    }
+    throw new Error("unterminated JSON string");
+  };
+
+  const visitValue = (): void => {
+    skipWhitespace();
+    const current = source[index];
+    if (current === "{") {
+      ++index;
+      skipWhitespace();
+      const keys = new Set<string>();
+      if (source[index] === "}") {
+        ++index;
+        return;
+      }
+      for (;;) {
+        skipWhitespace();
+        const key = readString();
+        if (keys.has(key)) {
+          duplicate = true;
+        }
+        keys.add(key);
+        skipWhitespace();
+        if (source[index++] !== ":") {
+          throw new Error("expected JSON object separator");
+        }
+        visitValue();
+        skipWhitespace();
+        const separator = source[index++];
+        if (separator === "}") {
+          return;
+        }
+        if (separator !== ",") {
+          throw new Error("expected JSON object delimiter");
+        }
+      }
+    }
+    if (current === "[") {
+      ++index;
+      skipWhitespace();
+      if (source[index] === "]") {
+        ++index;
+        return;
+      }
+      for (;;) {
+        visitValue();
+        skipWhitespace();
+        const separator = source[index++];
+        if (separator === "]") {
+          return;
+        }
+        if (separator !== ",") {
+          throw new Error("expected JSON array delimiter");
+        }
+      }
+    }
+    if (current === '"') {
+      readString();
+      return;
+    }
+    const start = index;
+    while (index < source.length && !/[\s,\]}]/u.test(source[index] ?? "")) {
+      ++index;
+    }
+    if (index === start) {
+      throw new Error("expected JSON value");
+    }
+  };
+
+  visitValue();
+  skipWhitespace();
+  if (index !== source.length) {
+    throw new Error("unexpected JSON suffix");
+  }
+  return duplicate;
 }
 
 export class WorkerDeadlineError extends Error {
@@ -35,6 +141,7 @@ export class WorkerManager {
   #pending: Pending | undefined;
   #queue: Promise<void> = Promise.resolve();
   #closed = false;
+  #lastProtocolVersion: WorkerProtocolVersion | undefined;
 
   public constructor(command: string, args: string[]) {
     if (!path.isAbsolute(command)) {
@@ -55,6 +162,10 @@ export class WorkerManager {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
       return Promise.reject(new WorkerDeadlineError());
     }
+    const protocolVersion = request.protocol_version;
+    if (protocolVersion !== "1.0" && protocolVersion !== "1.1") {
+      return Promise.reject(new Error("unsupported worker protocol"));
+    }
     const deadline = Date.now() + timeoutMs;
     let resolveResult!: (value: WorkerResponse) => void;
     let rejectResult!: (reason: Error) => void;
@@ -68,7 +179,7 @@ export class WorkerManager {
         if (remaining <= 0) {
           throw new WorkerDeadlineError();
         }
-        resolveResult(await this.#send(request, requestId, remaining));
+        resolveResult(await this.#send(request, requestId, remaining, protocolVersion));
       } catch (error) {
         rejectResult(error instanceof Error ? error : new Error("worker failure"));
       }
@@ -80,13 +191,15 @@ export class WorkerManager {
   async #send(
     request: Record<string, unknown>,
     requestId: string,
-    remainingMs: number
+    remainingMs: number,
+    protocolVersion: WorkerProtocolVersion
   ): Promise<WorkerResponse> {
     const encoded = JSON.stringify(request);
     if (Buffer.byteLength(encoded, "utf8") > MAX_WORKER_REQUEST_BYTES) {
       throw new Error("worker request exceeds line limit");
     }
     const child = this.#ensureChild();
+    this.#lastProtocolVersion = protocolVersion;
     return await new Promise<WorkerResponse>((resolve, reject) => {
       const timer = setTimeout(
         () => {
@@ -98,7 +211,7 @@ export class WorkerManager {
         },
         Math.max(1, remainingMs)
       );
-      this.#pending = { id: requestId, resolve, reject, timer };
+      this.#pending = { id: requestId, protocolVersion, resolve, reject, timer };
       child.stdin.write(`${encoded}\n`, "utf8", (error) => {
         if (error && this.#child === child && this.#pending?.id === requestId) {
           clearTimeout(timer);
@@ -190,9 +303,14 @@ export class WorkerManager {
       this.#terminate(child);
       return;
     }
-    let parsed: WorkerResponse;
+    let parsed: unknown;
     try {
-      parsed = JSON.parse(line) as WorkerResponse;
+      if (hasDuplicateObjectKey(line)) {
+        this.#rejectPending(new Error("worker returned duplicate JSON key"));
+        this.#terminate(child);
+        return;
+      }
+      parsed = JSON.parse(line) as unknown;
     } catch {
       this.#rejectPending(new Error("worker returned malformed JSON"));
       this.#terminate(child);
@@ -201,8 +319,14 @@ export class WorkerManager {
     const pending = this.#pending;
     if (
       pending === undefined ||
-      parsed.protocol_version !== "1.0" ||
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed) ||
+      !("protocol_version" in parsed) ||
+      parsed.protocol_version !== pending.protocolVersion ||
+      !("request_id" in parsed) ||
       parsed.request_id !== pending.id ||
+      !("type" in parsed) ||
       (parsed.type !== "result" && parsed.type !== "error")
     ) {
       this.#rejectPending(new Error("worker response mismatch"));
@@ -211,7 +335,7 @@ export class WorkerManager {
     }
     clearTimeout(pending.timer);
     this.#pending = undefined;
-    pending.resolve(parsed);
+    pending.resolve(parsed as WorkerResponse);
   }
 
   #rejectPending(error: Error): void {
@@ -236,11 +360,13 @@ export class WorkerManager {
     await this.#queue;
     const child = this.#child;
     if (child !== undefined) {
+      const protocolVersion = this.#lastProtocolVersion ?? "1.1";
       try {
         await this.#send(
-          { protocol_version: "1.0", request_id: "mcp-shutdown", method: "shutdown" },
+          { protocol_version: protocolVersion, request_id: "mcp-shutdown", method: "shutdown" },
           "mcp-shutdown",
-          1000
+          1000,
+          protocolVersion
         );
       } catch {
         // A failed shutdown is followed by an idempotent process termination.

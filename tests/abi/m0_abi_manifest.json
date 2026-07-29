@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "19cb05625059d25d66cedc210f8b789cb27e4bdc",
+  "headers": {
+    "aibc.h": {
+      "git_blob": "c89097303dfcee68d28d05e2ce7764f209b20187",
+      "sha256": "4896f20fbcc0d2613436d62e6ae4ebb00fbfd55bc904c283fd8cd84e233f5eca"
+    },
+    "aibc.hpp": {
+      "git_blob": "99e26660227f5b592a27804dd83b77c9e072f5fb",
+      "sha256": "039b42d75c5d08f66c04f6d88a24cba6a0e84b9b3965812cc1d7ff2d952b6b22"
+    },
+    "aibc_plugin.h": {
+      "git_blob": "a5a17760dfaba3f992aa42a74607cb4de3f658a9",
+      "sha256": "9b79491bf1a87ca4eb09fe86de4331ca98c6fe9ee92391f33315c5c9ed4d7e3f"
+    },
+    "aibc_version.h": {
+      "git_blob": "c8b996c87a8e388bbae903b56a3926335f8f082c",
+      "sha256": "61ce74b25a3041dd3efa2de54e409e500d141eaeea22977f60297122a148c1ab"
+    }
+  },
+  "sdk_exports": [
+    "aibc_v1_cancel_token_create",
+    "aibc_v1_cancel_token_release",
+    "aibc_v1_cancel_token_request",
+    "aibc_v1_cancel_token_reset",
+    "aibc_v1_get_last_error",
+    "aibc_v1_get_version",
+    "aibc_v1_result_set_get",
+    "aibc_v1_result_set_get_diagnostic",
+    "aibc_v1_result_set_get_diagnostic_count",
+    "aibc_v1_result_set_release",
+    "aibc_v1_result_set_size",
+    "aibc_v1_runtime_create",
+    "aibc_v1_runtime_get_capability",
+    "aibc_v1_runtime_get_capability_count",
+    "aibc_v1_runtime_release",
+    "aibc_v1_scanner_create",
+    "aibc_v1_scanner_decode",
+    "aibc_v1_scanner_release"
+  ],
+  "plugin_exports": [
+    "aibc_plugin_query"
+  ],
+  "constants": {
+    "AIBC_VERSION_MAJOR": 0,
+    "AIBC_VERSION_MINOR": 1,
+    "AIBC_VERSION_PATCH": 0,
+    "AIBC_ABI_VERSION_MAJOR": 1,
+    "AIBC_ABI_VERSION_MINOR": 0,
+    "AIBC_ABI_VERSION": 65536,
+    "AIBC_DECODER_PLUGIN_ABI_V1": 65536,
+    "AIBC_STATUS_OK": 0,
+    "AIBC_STATUS_NO_SYMBOL": 1,
+    "AIBC_STATUS_INVALID_ARGUMENT": -1,
+    "AIBC_STATUS_UNSUPPORTED_ABI": -2,
+    "AIBC_STATUS_UNSUPPORTED_FORMAT": -3,
+    "AIBC_STATUS_LIMIT_EXCEEDED": -4,
+    "AIBC_STATUS_BUFFER_TOO_SMALL": -5,
+    "AIBC_STATUS_OUT_OF_MEMORY": -6,
+    "AIBC_STATUS_IO_ERROR": -7,
+    "AIBC_STATUS_PLUGIN_UNAVAILABLE": -8,
+    "AIBC_STATUS_PLUGIN_ERROR": -9,
+    "AIBC_STATUS_MALFORMED_PLUGIN_RESULT": -10,
+    "AIBC_STATUS_CANCELLED": -11,
+    "AIBC_STATUS_DEADLINE_EXCEEDED": -12,
+    "AIBC_STATUS_INTERNAL_ERROR": -13,
+    "AIBC_PIXEL_FORMAT_GRAY8": 1,
+    "AIBC_THREAD_MODEL_REENTRANT": 1,
+    "AIBC_THREAD_MODEL_INSTANCE_SERIAL": 2,
+    "AIBC_THREAD_MODEL_GLOBAL_SERIAL": 3,
+    "AIBC_THREAD_MODEL_PROCESS_ISOLATED": 4,
+    "AIBC_V1_VERSION_MIN_SIZE": 40,
+    "AIBC_V1_RUNTIME_OPTIONS_MIN_SIZE": 24,
+    "AIBC_V1_IMAGE_PLANE_MIN_SIZE": 32,
+    "AIBC_V1_IMAGE_VIEW_MIN_SIZE": 40,
+    "AIBC_V1_SCAN_OPTIONS_MIN_SIZE": 16,
+    "AIBC_V1_CAPABILITY_MIN_SIZE": 96,
+    "AIBC_V1_RESULT_VIEW_MIN_SIZE": 84,
+    "AIBC_V1_DIAGNOSTIC_VIEW_MIN_SIZE": 24,
+    "AIBC_V1_PLUGIN_CAPABILITY_MIN_SIZE": 112,
+    "AIBC_V1_RESULT_SINK_MIN_SIZE": 80,
+    "AIBC_DECODER_PLUGIN_V1_MIN_SIZE": 72
+  },
+  "platforms": {
+    "windows-msvc": {
+      "calling_convention": "cdecl",
+      "data_model": "LLP64",
+      "pointer_size": 8,
+      "size_t_size": 8,
+      "long_size": 4,
+      "layouts": {
+        "aibc_v1_string_view": {
+          "sizeof": 16,
+          "alignof": 8,
+          "offsetof": {"data": 0, "size": 8}
+        },
+        "aibc_v1_bytes_view": {
+          "sizeof": 16,
+          "alignof": 8,
+          "offsetof": {"data": 0, "size": 8}
+        },
+        "aibc_v1_version": {
+          "sizeof": 40,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "abi_version": 4, "major": 8, "minor": 12, "patch": 16, "build_id": 24}
+        },
+        "aibc_v1_runtime_options": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "flags": 4, "plugin_paths": 8, "plugin_path_count": 16}
+        },
+        "aibc_v1_image_plane": {
+          "sizeof": 32,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "data": 8, "data_size": 16, "row_stride": 24}
+        },
+        "aibc_v1_image_view": {
+          "sizeof": 40,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "width": 4, "height": 8, "pixel_format": 12, "orientation_degrees": 16, "planes": 24, "plane_count": 32}
+        },
+        "aibc_v1_scan_options": {
+          "sizeof": 16,
+          "alignof": 4,
+          "offsetof": {"struct_size": 0, "flags": 4, "max_results": 8, "timeout_ms": 12}
+        },
+        "aibc_v1_capability": {
+          "sizeof": 96,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "decoder_id": 8, "decoder_version": 24, "thread_model": 40, "pixel_formats": 48, "pixel_format_count": 56, "symbologies": 64, "symbology_count": 72, "max_width": 80, "max_height": 84, "max_payload_bytes": 88, "flags": 92}
+        },
+        "aibc_v1_result_view": {
+          "sizeof": 88,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "symbology": 8, "raw_bytes": 24, "text": 40, "text_encoding": 56, "confidence": 72, "flags": 80}
+        },
+        "aibc_v1_diagnostic_view": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "code": 4, "message": 8}
+        },
+        "aibc_v1_plugin_capability": {
+          "sizeof": 112,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "plugin_id": 8, "plugin_version": 24, "build_fingerprint": 40, "thread_model": 56, "pixel_formats": 64, "pixel_format_count": 72, "symbologies": 80, "symbology_count": 88, "max_width": 96, "max_height": 100, "max_payload_bytes": 104, "flags": 108}
+        },
+        "aibc_v1_result_sink": {
+          "sizeof": 80,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "context": 8, "begin_symbol": 16, "set_symbology": 24, "set_raw_bytes": 32, "set_text": 40, "set_confidence": 48, "add_warning": 56, "add_diagnostic": 64, "end_symbol": 72}
+        },
+        "aibc_decoder_plugin_v1": {
+          "sizeof": 72,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "abi_version": 4, "get_capability": 8, "create": 16, "destroy": 24, "configure": 32, "decode": 40, "reset": 48, "cancel": 56, "self_test": 64}
+        }
+      }
+    },
+    "windows-mingw": {
+      "calling_convention": "cdecl",
+      "data_model": "LLP64",
+      "pointer_size": 8,
+      "size_t_size": 8,
+      "long_size": 4,
+      "layouts": {
+        "aibc_v1_string_view": {
+          "sizeof": 16,
+          "alignof": 8,
+          "offsetof": {"data": 0, "size": 8}
+        },
+        "aibc_v1_bytes_view": {
+          "sizeof": 16,
+          "alignof": 8,
+          "offsetof": {"data": 0, "size": 8}
+        },
+        "aibc_v1_version": {
+          "sizeof": 40,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "abi_version": 4, "major": 8, "minor": 12, "patch": 16, "build_id": 24}
+        },
+        "aibc_v1_runtime_options": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "flags": 4, "plugin_paths": 8, "plugin_path_count": 16}
+        },
+        "aibc_v1_image_plane": {
+          "sizeof": 32,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "data": 8, "data_size": 16, "row_stride": 24}
+        },
+        "aibc_v1_image_view": {
+          "sizeof": 40,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "width": 4, "height": 8, "pixel_format": 12, "orientation_degrees": 16, "planes": 24, "plane_count": 32}
+        },
+        "aibc_v1_scan_options": {
+          "sizeof": 16,
+          "alignof": 4,
+          "offsetof": {"struct_size": 0, "flags": 4, "max_results": 8, "timeout_ms": 12}
+        },
+        "aibc_v1_capability": {
+          "sizeof": 96,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "decoder_id": 8, "decoder_version": 24, "thread_model": 40, "pixel_formats": 48, "pixel_format_count": 56, "symbologies": 64, "symbology_count": 72, "max_width": 80, "max_height": 84, "max_payload_bytes": 88, "flags": 92}
+        },
+        "aibc_v1_result_view": {
+          "sizeof": 88,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "symbology": 8, "raw_bytes": 24, "text": 40, "text_encoding": 56, "confidence": 72, "flags": 80}
+        },
+        "aibc_v1_diagnostic_view": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "code": 4, "message": 8}
+        },
+        "aibc_v1_plugin_capability": {
+          "sizeof": 112,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "plugin_id": 8, "plugin_version": 24, "build_fingerprint": 40, "thread_model": 56, "pixel_formats": 64, "pixel_format_count": 72, "symbologies": 80, "symbology_count": 88, "max_width": 96, "max_height": 100, "max_payload_bytes": 104, "flags": 108}
+        },
+        "aibc_v1_result_sink": {
+          "sizeof": 80,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "context": 8, "begin_symbol": 16, "set_symbology": 24, "set_raw_bytes": 32, "set_text": 40, "set_confidence": 48, "add_warning": 56, "add_diagnostic": 64, "end_symbol": 72}
+        },
+        "aibc_decoder_plugin_v1": {
+          "sizeof": 72,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "abi_version": 4, "get_capability": 8, "create": 16, "destroy": 24, "configure": 32, "decode": 40, "reset": 48, "cancel": 56, "self_test": 64}
+        }
+      }
+    },
+    "linux": {
+      "calling_convention": "c-default",
+      "data_model": "LP64",
+      "pointer_size": 8,
+      "size_t_size": 8,
+      "long_size": 8,
+      "layouts": {
+        "aibc_v1_string_view": {
+          "sizeof": 16,
+          "alignof": 8,
+          "offsetof": {"data": 0, "size": 8}
+        },
+        "aibc_v1_bytes_view": {
+          "sizeof": 16,
+          "alignof": 8,
+          "offsetof": {"data": 0, "size": 8}
+        },
+        "aibc_v1_version": {
+          "sizeof": 40,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "abi_version": 4, "major": 8, "minor": 12, "patch": 16, "build_id": 24}
+        },
+        "aibc_v1_runtime_options": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "flags": 4, "plugin_paths": 8, "plugin_path_count": 16}
+        },
+        "aibc_v1_image_plane": {
+          "sizeof": 32,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "data": 8, "data_size": 16, "row_stride": 24}
+        },
+        "aibc_v1_image_view": {
+          "sizeof": 40,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "width": 4, "height": 8, "pixel_format": 12, "orientation_degrees": 16, "planes": 24, "plane_count": 32}
+        },
+        "aibc_v1_scan_options": {
+          "sizeof": 16,
+          "alignof": 4,
+          "offsetof": {"struct_size": 0, "flags": 4, "max_results": 8, "timeout_ms": 12}
+        },
+        "aibc_v1_capability": {
+          "sizeof": 96,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "decoder_id": 8, "decoder_version": 24, "thread_model": 40, "pixel_formats": 48, "pixel_format_count": 56, "symbologies": 64, "symbology_count": 72, "max_width": 80, "max_height": 84, "max_payload_bytes": 88, "flags": 92}
+        },
+        "aibc_v1_result_view": {
+          "sizeof": 88,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "symbology": 8, "raw_bytes": 24, "text": 40, "text_encoding": 56, "confidence": 72, "flags": 80}
+        },
+        "aibc_v1_diagnostic_view": {
+          "sizeof": 24,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "code": 4, "message": 8}
+        },
+        "aibc_v1_plugin_capability": {
+          "sizeof": 112,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "plugin_id": 8, "plugin_version": 24, "build_fingerprint": 40, "thread_model": 56, "pixel_formats": 64, "pixel_format_count": 72, "symbologies": 80, "symbology_count": 88, "max_width": 96, "max_height": 100, "max_payload_bytes": 104, "flags": 108}
+        },
+        "aibc_v1_result_sink": {
+          "sizeof": 80,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "context": 8, "begin_symbol": 16, "set_symbology": 24, "set_raw_bytes": 32, "set_text": 40, "set_confidence": 48, "add_warning": 56, "add_diagnostic": 64, "end_symbol": 72}
+        },
+        "aibc_decoder_plugin_v1": {
+          "sizeof": 72,
+          "alignof": 8,
+          "offsetof": {"struct_size": 0, "abi_version": 4, "get_capability": 8, "create": 16, "destroy": 24, "configure": 32, "decode": 40, "reset": 48, "cancel": 56, "self_test": 64}
+        }
+      }
+    }
+  }
+}
